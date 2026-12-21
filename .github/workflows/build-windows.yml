@@ -1,0 +1,143 @@
+name: Build & Release Windows Installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Resolve version & tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.release_tag }}"
+          if (-not $tag -and "${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          }
+          $fileVer = (Get-Content -Raw "VERSION").Trim()
+          if (-not $tag) {
+            $tag = "v$fileVer"
+          }
+          $ver = $tag.TrimStart("v", "V")
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          Set-Content -Path "VERSION" -Value "$ver`n" -NoNewline
+          Write-Host "Building StemStudio AI $ver ($tag)"
+
+      - name: Install build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller cryptography customtkinter pillow tkinterdnd2 soundfile numpy audioread==3.1.0 sounddevice
+
+      - name: Build lightweight GUI bundle (PyInstaller --onedir)
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean StemStudioAI.spec
+          if (-not (Test-Path "dist\StemStudioAI\StemStudioAI.exe")) {
+            throw "PyInstaller did not produce dist\StemStudioAI\StemStudioAI.exe"
+          }
+
+      - name: Ensure Inno Setup is installed
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) {
+            $defaultPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultPath) {
+              $iscc = $defaultPath
+            } else {
+              choco install innosetup -y --no-progress
+              $iscc = $defaultPath
+            }
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "ISCC.exe not found after install."
+          }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - name: Compile Inno Setup installer
+        shell: pwsh
+        run: |
+          & "$env:ISCC" "/DAppVersion=${{ steps.meta.outputs.version }}" "installer.iss"
+          if (-not (Test-Path "dist_installer\StemStudioAI-Setup.exe")) {
+            throw "Inno Setup did not produce dist_installer\StemStudioAI-Setup.exe"
+          }
+          $sizeMb = [math]::Round((Get-Item "dist_installer\StemStudioAI-Setup.exe").Length / 1MB, 2)
+          Write-Host "Installer size: $sizeMb MB"
+
+      - name: Generate and Ed25519-sign latest.json
+        shell: pwsh
+        env:
+          SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
+          REL_TAG: ${{ steps.meta.outputs.tag }}
+          REL_VER: ${{ steps.meta.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_PRIVATE_KEY)) {
+            throw "Missing GitHub Secret: UPDATE_SIGNING_PRIVATE_KEY"
+          }
+          @'
+          import base64, hashlib, json, os
+          from pathlib import Path
+          from cryptography.hazmat.primitives import serialization
+
+          exe_path = Path("dist_installer/StemStudioAI-Setup.exe")
+          sha = hashlib.sha256(exe_path.read_bytes()).hexdigest().lower()
+          tag = os.environ["REL_TAG"]
+          ver = os.environ["REL_VER"]
+          repo = os.environ["REPO"]
+          url = f"https://github.com/{repo}/releases/download/{tag}/StemStudioAI-Setup.exe"
+
+          manifest = {
+              "version": ver,
+              "url": url,
+              "sha256": sha,
+              "notes": f"StemStudio AI {tag}",
+          }
+          manifest_bytes = json.dumps(manifest, indent=2).encode("utf-8")
+          Path("dist_installer/latest.json").write_bytes(manifest_bytes)
+
+          pem_bytes = os.environ["SIGNING_PRIVATE_KEY"].strip().encode("utf-8")
+          priv = serialization.load_pem_private_key(pem_bytes, password=None)
+          sig = priv.sign(manifest_bytes)
+          Path("dist_installer/latest.json.sig").write_bytes(base64.b64encode(sig))
+          print("Signed latest.json successfully. SHA-256:", sha)
+          '@ | python -
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: StemStudio AI ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist_installer/StemStudioAI-Setup.exe
+            dist_installer/latest.json
+            dist_installer/latest.json.sig
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

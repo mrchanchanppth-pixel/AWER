@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "runtime": {
+    "python_version": "3.12.10",
+    "python_embed_url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
+    "python_embed_size_mb": 10.6,
+    "get_pip_url": "https://bootstrap.pypa.io/get-pip.py",
+    "get_pip_size_mb": 2.3,
+    "ffmpeg_zip_url": "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+    "ffmpeg_zip_size_mb": 113.9
+  },
+  "mirrors": [
+    "https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs",
+    "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models"
+  ],
+  "tiers": {
+    "low": {
+      "label": "Low (Default CPU-Friendly)",
+      "description": "Fast ONNX MDX-Net 50/50 vocal ensemble + VR vocal DeReverb",
+      "download_on_setup": true,
+      "approx_total_mb": 340.7,
+      "models": [
+        {
+          "filename": "UVR-MDX-NET-Inst_HQ_3.onnx",
+          "label": "MDX-Net Inst HQ 3",
+          "role": "Primary bleed-free guitar & vocal split",
+          "approx_mb": 63.7,
+          "required_files": [
+            "UVR-MDX-NET-Inst_HQ_3.onnx"
+          ]
+        },
+        {
+          "filename": "UVR-MDX-NET-Voc_FT.onnx",
+          "label": "MDX-Net Voc FT",
+          "role": "Fine-tuned vocal pass for 50/50 ensemble",
+          "approx_mb": 63.7,
+          "required_files": [
+            "UVR-MDX-NET-Voc_FT.onnx"
+          ]
+        },
+        {
+          "filename": "UVR-DeEcho-DeReverb.pth",
+          "label": "UVR DeEcho-DeReverb",
+          "role": "Vocal-only reverb removal (never touches guitar)",
+          "approx_mb": 213.3,
+          "required_files": [
+            "UVR-DeEcho-DeReverb.pth"
+          ]
+        }
+      ]
+    },
+    "high": {
+      "label": "High (Studio Max RoFormer)",
+      "description": "BS-RoFormer + Mel-Band RoFormer + Bleed Suppressor + DeReverb RoFormer",
+      "download_on_setup": false,
+      "approx_total_mb": 3222.1,
+      "models": [
+        {
+          "filename": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+          "label": "BS-RoFormer 1297",
+          "role": "High-SDR vocal separation",
+          "approx_mb": 609.7,
+          "required_files": [
+            "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+            "model_bs_roformer_ep_317_sdr_12.9755.yaml"
+          ]
+        },
+        {
+          "filename": "vocals_mel_band_roformer.ckpt",
+          "label": "Mel-Band RoFormer Vocals",
+          "role": "Ensemble vocal partner",
+          "approx_mb": 870.8,
+          "required_files": [
+            "vocals_mel_band_roformer.ckpt",
+            "vocals_mel_band_roformer.yaml"
+          ]
+        },
+        {
+          "filename": "mel_band_roformer_bleed_suppressor_v1.ckpt",
+          "label": "Mel-Band Bleed Suppressor V1",
+          "role": "Residual bleed removal on guitar stem",
+          "approx_mb": 870.8,
+          "required_files": [
+            "mel_band_roformer_bleed_suppressor_v1.ckpt",
+            "config_mel_band_roformer_bleed_suppressor_v1.yaml"
+          ]
+        },
+        {
+          "filename": "dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
+          "label": "Mel-Band DeReverb (anvuew)",
+          "role": "High-precision vocal DeReverb",
+          "approx_mb": 870.8,
+          "required_files": [
+            "dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
+            "dereverb_mel_band_roformer_anvuew.yaml"
+          ]
+        }
+      ]
+    }
+  }
+}

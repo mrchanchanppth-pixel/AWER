@@ -1,0 +1,40 @@
+# StemStudio AI — .gitignore
+# Never commit private signing keys, built artifacts, local config, or media!
+
+# Signing keys (CRITICAL)
+*.pem
+update_signing_private.pem
+
+# Build & packaging outputs
+dist/
+build/
+dist_installer/
+*.exe
+
+# Python bytecode & local venv
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local runtime state & temp directories
+settings.json
+work/
+output/
+*.part
+
+# Media files
+*.wav
+*.mp4
+*.mkv
+*.mov
+*.mp3
+*.flac
+*.m4a
+
+# OS / Editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
