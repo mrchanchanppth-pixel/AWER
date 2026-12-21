@@ -2,18 +2,20 @@
 
 mod process;
 mod settings;
+mod updater;
 
+use path_clean::PathClean;
 use serde::Serialize;
 use serde_json::{json, Value};
 use settings::Settings;
 use std::{
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::Command,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, MutexGuard,
     },
     thread,
     time::{Duration, Instant},
@@ -58,6 +60,10 @@ enum Event {
     },
 }
 
+pub(crate) fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 struct Job {
     id: String,
     cancel: AtomicBool,
@@ -69,7 +75,7 @@ impl Job {
     }
     fn cancel(&self) {
         self.cancel.store(true, Ordering::SeqCst);
-        if let Some(tree) = self.tree.lock().unwrap().as_ref() {
+        if let Some(tree) = lock_unpoisoned(&self.tree).as_ref() {
             tree.terminate();
         }
     }
@@ -79,15 +85,16 @@ impl Job {
 struct AppState {
     events: Mutex<Option<Channel<Event>>>,
     active: Mutex<Option<Arc<Job>>>,
+    pending_update: Mutex<Option<updater::UpdateInfo>>,
 }
 impl AppState {
     fn send(&self, event: Event) {
-        if let Some(channel) = self.events.lock().unwrap().as_ref() {
+        if let Some(channel) = lock_unpoisoned(&self.events).as_ref() {
             let _ = channel.send(event);
         }
     }
     fn cancel(&self) {
-        if let Some(job) = self.active.lock().unwrap().as_ref() {
+        if let Some(job) = lock_unpoisoned(&self.active).as_ref() {
             job.cancel();
         }
     }
@@ -97,10 +104,10 @@ fn resource_dir(app: &AppHandle) -> Result<PathBuf, String> {
     #[cfg(debug_assertions)]
     {
         let _ = app;
-        Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
-            .unwrap()
-            .to_path_buf())
+            .map(Path::to_path_buf)
+            .ok_or_else(|| "Could not resolve project resource directory.".into())
     }
     #[cfg(not(debug_assertions))]
     {
@@ -163,7 +170,7 @@ where
     F: FnOnce(&AppHandle, &Arc<Job>) -> Result<Vec<OutputFile>, String> + Send + 'static,
 {
     let state = app.state::<AppState>();
-    let mut active = state.active.lock().unwrap();
+    let mut active = lock_unpoisoned(&state.active);
     if active.is_some() {
         return Err("Another task is already running.".into());
     }
@@ -178,7 +185,7 @@ where
     thread::spawn(move || {
         let result = work(&app, &job);
         let state = app.state::<AppState>();
-        *state.active.lock().unwrap() = None;
+        *lock_unpoisoned(&state.active) = None;
         let (outcome, files, error) = if job.cancelled() {
             if let Ok(files) = result {
                 for file in files {
@@ -230,7 +237,14 @@ fn provision_python(app: &AppHandle, job: &Job) -> Result<(), String> {
     fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
     let archive_path = cache.join(format!("python-{version}-embed-amd64.zip"));
     progress(app, job, "setup", "Downloading Python 3.12...", 4.0);
-    let mut response = reqwest::blocking::get(url)
+    let client = reqwest::blocking::Client::builder()
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(300))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut response = client
+        .get(url)
+        .send()
         .and_then(|r| r.error_for_status())
         .map_err(|e| e.to_string())?;
     let total = response.content_length().unwrap_or(0);
@@ -238,43 +252,53 @@ fn provision_python(app: &AppHandle, job: &Job) -> Result<(), String> {
     let mut buffer = [0u8; 64 * 1024];
     let mut downloaded = 0u64;
     let mut last = Instant::now();
-    loop {
-        if job.cancelled() {
-            return Err("Cancelled".into());
+    let dl_result = (|| -> Result<(), String> {
+        loop {
+            if job.cancelled() {
+                return Err("Cancelled".into());
+            }
+            let count = response.read(&mut buffer).map_err(|e| e.to_string())?;
+            if count == 0 {
+                return Ok(());
+            }
+            output
+                .write_all(&buffer[..count])
+                .map_err(|e| e.to_string())?;
+            downloaded += count as u64;
+            if last.elapsed() >= Duration::from_millis(150) {
+                let percent = if total > 0 {
+                    4.0 + 9.0 * downloaded as f64 / total as f64
+                } else {
+                    4.0
+                };
+                progress(
+                    app,
+                    job,
+                    "setup",
+                    "Downloading Python 3.12...",
+                    percent.min(13.0),
+                );
+                last = Instant::now();
+            }
         }
-        let count = response.read(&mut buffer).map_err(|e| e.to_string())?;
-        if count == 0 {
-            break;
-        }
-        output
-            .write_all(&buffer[..count])
-            .map_err(|e| e.to_string())?;
-        downloaded += count as u64;
-        if last.elapsed() >= Duration::from_millis(150) {
-            let percent = if total > 0 {
-                4.0 + 9.0 * downloaded as f64 / total as f64
-            } else {
-                4.0
-            };
-            progress(
-                app,
-                job,
-                "setup",
-                "Downloading Python 3.12...",
-                percent.min(13.0),
-            );
-            last = Instant::now();
-        }
-    }
+    })();
     drop(output);
+    if let Err(err) = dl_result {
+        let _ = fs::remove_file(&archive_path);
+        return Err(err);
+    }
+    if job.cancelled() {
+        let _ = fs::remove_file(&archive_path);
+        return Err("Cancelled".into());
+    }
     progress(app, job, "setup", "Extracting Python 3.12...", 14.0);
     fs::create_dir_all(&python_dir).map_err(|e| e.to_string())?;
     let file = File::open(&archive_path).map_err(|e| e.to_string())?;
-    zip::ZipArchive::new(file)
-        .map_err(|e| e.to_string())?
-        .extract(&python_dir)
-        .map_err(|e| e.to_string())?;
+    let extract_res = zip::ZipArchive::new(file)
+        .map_err(|e| e.to_string())
+        .and_then(|mut archive| archive.extract(&python_dir).map_err(|e| e.to_string()));
     let _ = fs::remove_file(archive_path);
+    extract_res?;
     Ok(())
 }
 
@@ -294,12 +318,15 @@ fn runtime_command(app: &AppHandle, script: &str) -> Result<Command, String> {
 
 #[tauri::command]
 fn subscribe(state: State<'_, AppState>, events: Channel<Event>) {
-    *state.events.lock().unwrap() = Some(events);
+    *lock_unpoisoned(&state.events) = Some(events);
 }
 
 #[tauri::command]
 fn get_environment(app: AppHandle) -> Value {
-    json!({ "ready": environment_ready(&app), "runtime": settings::runtime_root() })
+    json!({
+        "ready": environment_ready(&app),
+        "runtime": settings::runtime_root().to_string_lossy().into_owned(),
+    })
 }
 
 #[tauri::command]
@@ -401,16 +428,52 @@ async fn pick_folder() -> Option<String> {
         .map(|f| f.path().to_string_lossy().into_owned())
 }
 
-#[tauri::command]
-async fn probe_media(path: String) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let path = PathBuf::from(path);
-        if !valid_input(&path) {
-            return Err("Choose a supported audio or video file.".into());
+/// Pure-Rust RIFF WAV header duration fallback when ffprobe is unavailable.
+fn wav_duration_fallback(path: &Path) -> Option<f64> {
+    let mut file = File::open(path).ok()?;
+    let mut header = [0u8; 12];
+    file.read_exact(&mut header).ok()?;
+    if &header[0..4] != b"RIFF" || &header[8..12] != b"WAVE" {
+        return None;
+    }
+    let mut byte_rate: u32 = 0;
+    let mut data_size: u32 = 0;
+    let mut chunk_hdr = [0u8; 8];
+    while file.read_exact(&mut chunk_hdr).is_ok() {
+        let id = &chunk_hdr[0..4];
+        let size = u32::from_le_bytes([chunk_hdr[4], chunk_hdr[5], chunk_hdr[6], chunk_hdr[7]]);
+        if id == b"fmt " && size >= 12 {
+            let mut fmt = [0u8; 12];
+            file.read_exact(&mut fmt).ok()?;
+            byte_rate = u32::from_le_bytes([fmt[8], fmt[9], fmt[10], fmt[11]]);
+            let rem = (size - 12) as i64;
+            file.seek(SeekFrom::Current(rem + (size % 2) as i64)).ok()?;
+        } else if id == b"data" {
+            data_size = size;
+            break;
+        } else {
+            file.seek(SeekFrom::Current(size as i64 + (size % 2) as i64))
+                .ok()?;
         }
-        let mut cmd = Command::new(settings::runtime_root().join("bin/ffprobe.exe"));
+    }
+    if byte_rate > 0 && data_size > 0 {
+        Some(data_size as f64 / byte_rate as f64)
+    } else {
+        None
+    }
+}
+
+fn ffprobe_duration(path: &Path) -> Option<f64> {
+    let portable = settings::runtime_root().join("bin/ffprobe.exe");
+    let candidates = if portable.is_file() {
+        vec![portable, PathBuf::from("ffprobe.exe")]
+    } else {
+        vec![PathBuf::from("ffprobe.exe"), PathBuf::from("ffprobe")]
+    };
+    for bin in candidates {
+        let mut cmd = Command::new(&bin);
         process::hidden(&mut cmd);
-        let output = cmd
+        let Ok(output) = cmd
             .args([
                 "-v",
                 "error",
@@ -421,27 +484,71 @@ async fn probe_media(path: String) -> Result<Value, String> {
                 "-of",
                 "json",
             ])
-            .arg(&path)
+            .arg(path)
             .output()
-            .map_err(|e| e.to_string())?;
+        else {
+            continue;
+        };
         if !output.status.success() {
-            return Err("This file could not be read.".into());
+            continue;
         }
-        let info: Value = serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
-        let stream = info["streams"]
+        let Ok(info) = serde_json::from_slice::<Value>(&output.stdout) else {
+            continue;
+        };
+        let duration = info["streams"]
             .as_array()
             .and_then(|s| s.first())
-            .ok_or("No audio stream was found in this file.")?;
-        let duration = stream["duration"]
-            .as_str()
+            .and_then(|s| s["duration"].as_str())
             .or_else(|| info["format"]["duration"].as_str())
             .and_then(|s| s.parse::<f64>().ok())
-            .unwrap_or(0.0);
+            .filter(|d| d.is_finite() && *d >= 0.0);
+        if duration.is_some() {
+            return duration;
+        }
+    }
+    None
+}
+
+fn build_media_json(path: &Path, duration: f64, size: u64) -> Value {
+    let safe_duration = if duration.is_finite() && duration >= 0.0 {
+        duration
+    } else {
+        0.0
+    };
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    json!({
+        "path": path.to_string_lossy().into_owned(),
+        "name": name,
+        "duration": safe_duration,
+        "size": size,
+    })
+}
+
+#[tauri::command]
+async fn probe_media(path: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = PathBuf::from(&path);
+        if !valid_input(&path) {
+            return Err("Choose a supported audio or video file.".into());
+        }
         let metadata = fs::metadata(&path).map_err(|e| e.to_string())?;
-        Ok(json!({
-            "path": path, "name": path.file_name().unwrap_or_default(),
-            "duration": duration, "size": metadata.len(),
-        }))
+        let duration = ffprobe_duration(&path)
+            .or_else(|| {
+                let is_wav = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("wav"));
+                if is_wav {
+                    wav_duration_fallback(&path)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(0.0);
+        Ok(build_media_json(&path, duration, metadata.len()))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -466,10 +573,11 @@ fn copy_unique_for_job(
         .to_string_lossy();
     let ext = source.extension().unwrap_or_default().to_string_lossy();
     for index in 0u32.. {
-        let name = if index == 0 {
-            format!("{stem}.{ext}")
-        } else {
-            format!("{stem} ({index}).{ext}")
+        let name = match (index, ext.is_empty()) {
+            (0, true) => stem.to_string(),
+            (0, false) => format!("{stem}.{ext}"),
+            (_, true) => format!("{stem} ({index})"),
+            (_, false) => format!("{stem} ({index}).{ext}"),
         };
         let target = destination.join(name);
         match OpenOptions::new()
@@ -662,13 +770,32 @@ fn save_to_downloads(paths: Vec<String>) -> Result<Vec<String>, String> {
         .collect()
 }
 
+fn normalize_windows_path(path: &Path) -> PathBuf {
+    let cleaned = if path.is_absolute() {
+        path.clean()
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path).clean())
+            .unwrap_or_else(|_| path.clean())
+    };
+    #[cfg(windows)]
+    {
+        PathBuf::from(cleaned.to_string_lossy().replace('/', "\\"))
+    }
+    #[cfg(not(windows))]
+    {
+        cleaned
+    }
+}
+
 #[tauri::command]
 fn open_folder(path: Option<String>, models: bool) -> Result<(), String> {
-    let target = if models {
+    let raw_target = if models {
         settings::runtime_root().join("models")
     } else {
         path.map(PathBuf::from).unwrap_or_else(settings::downloads)
     };
+    let target = normalize_windows_path(&raw_target);
     if target.is_file() {
         Command::new("explorer.exe")
             .arg(format!("/select,{}", target.to_string_lossy()))
@@ -682,6 +809,41 @@ fn open_folder(path: Option<String>, models: bool) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[tauri::command]
+async fn check_for_updates(app: AppHandle) -> Result<Option<updater::UpdateSummary>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let current = env!("CARGO_PKG_VERSION");
+        match updater::check_for_update(current)? {
+            Some(info) => {
+                let summary = updater::UpdateSummary::from(&info);
+                *lock_unpoisoned(&app.state::<AppState>().pending_update) = Some(info);
+                Ok(Some(summary))
+            }
+            None => {
+                *lock_unpoisoned(&app.state::<AppState>().pending_update) = None;
+                Ok(None)
+            }
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn install_update(app: AppHandle) -> Result<String, String> {
+    let pending = lock_unpoisoned(&app.state::<AppState>().pending_update)
+        .clone()
+        .ok_or("No verified update is currently available. Check for updates first.")?;
+    start_job(app, move |app, job| {
+        let installer =
+            updater::download_and_verify_installer(&pending, &|| job.cancelled(), |pct, stage| {
+                progress(app, job, "update", stage, pct)
+            })?;
+        updater::launch_silent_installer(&installer)?;
+        Ok(Vec::new())
+    })
 }
 
 #[tauri::command]
@@ -750,7 +912,9 @@ fn main() {
             save_to_downloads,
             open_folder,
             copy_log,
-            window_action
+            window_action,
+            check_for_updates,
+            install_update
         ])
         .build(tauri::generate_context!())
         .expect("Could not initialize StemStudio AI");
@@ -817,5 +981,67 @@ mod tests {
         assert_eq!(second.file_name().unwrap(), "song_vocals (1).wav");
         assert_eq!(fs::read(first).unwrap(), b"sample");
         fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn probe_media_json_serializes_name_and_path_as_strings() {
+        let path = PathBuf::from(r"C:\Users\test\document_6143293273399108669.wav");
+        let val = build_media_json(&path, 12.5, 27_918_380);
+        assert!(
+            val["name"].is_string(),
+            "name must be a JSON string, got: {val}"
+        );
+        assert!(
+            val["path"].is_string(),
+            "path must be a JSON string, got: {val}"
+        );
+        assert_eq!(
+            val["name"].as_str(),
+            Some("document_6143293273399108669.wav")
+        );
+        assert_eq!(val["duration"].as_f64(), Some(12.5));
+        assert_eq!(val["size"].as_u64(), Some(27_918_380));
+        // NaN duration must sanitize to 0.0
+        assert_eq!(
+            build_media_json(&path, f64::NAN, 10)["duration"].as_f64(),
+            Some(0.0)
+        );
+    }
+    #[test]
+    fn wav_header_fallback_reads_duration() {
+        let dir = std::env::temp_dir().join(format!("stemstudio-wav-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("tone.wav");
+        let sr: u32 = 44100;
+        let channels: u16 = 2;
+        let bits: u16 = 16;
+        let byte_rate: u32 = sr * channels as u32 * (bits / 8) as u32;
+        let block_align: u16 = channels * (bits / 8);
+        let data_len: u32 = byte_rate * 2; // 2 seconds
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&channels.to_le_bytes());
+        bytes.extend_from_slice(&sr.to_le_bytes());
+        bytes.extend_from_slice(&byte_rate.to_le_bytes());
+        bytes.extend_from_slice(&block_align.to_le_bytes());
+        bytes.extend_from_slice(&bits.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_len.to_le_bytes());
+        bytes.extend(vec![0u8; 64]);
+        fs::write(&wav, bytes).unwrap();
+        let dur = wav_duration_fallback(&wav).unwrap();
+        assert!((dur - 2.0).abs() < 0.01, "expected ~2.0s, got {dur}");
+        let _ = fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn normalize_windows_path_converts_slashes() {
+        let p = normalize_windows_path(Path::new("C:/Users/test/sub/../song.wav"));
+        let s = p.to_string_lossy();
+        assert!(!s.contains(".."));
+        #[cfg(windows)]
+        assert!(!s.contains('/'));
     }
 }

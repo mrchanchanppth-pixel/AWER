@@ -177,15 +177,21 @@ pub fn run(
         }
     };
     {
-        let mut current = job.tree.lock().unwrap();
+        let mut current = crate::lock_unpoisoned(&job.tree);
         if job.cancelled() {
             tree.terminate();
         }
         *current = Some(tree);
     }
     let (tx, rx) = mpsc::channel();
-    let stdout = child.stdout.take().unwrap();
-    let stderr = child.stderr.take().unwrap();
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or("Could not capture Python stdout.")?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or("Could not capture Python stderr.")?;
     let tx_out = tx.clone();
     thread::spawn(move || read_stream(stdout, false, tx_out));
     thread::spawn(move || read_stream(stderr, true, tx));
@@ -226,7 +232,7 @@ pub fn run(
         }
     }
     let status = child.wait().map_err(|e| e.to_string())?;
-    job.tree.lock().unwrap().take();
+    crate::lock_unpoisoned(&job.tree).take();
     if job.cancelled() {
         return Err("Cancelled".into());
     }

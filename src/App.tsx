@@ -3,11 +3,24 @@ import {
   AudioLines, Check, ChevronDown, Copy, FileAudio, FolderOpen, HardDrive,
   Maximize2, Minus, RotateCcw, Settings as SettingsIcon, Upload, X, AlertTriangle,
 } from "lucide-react";
-import { api, formatDuration, formatSize, type AppEvent, type Hardware, type Media, type OutputFile, type Quality, type Settings } from "./bridge";
+import {
+  api,
+  formatDuration,
+  formatSize,
+  getFileExtension,
+  safeText,
+  type AppEvent,
+  type Hardware,
+  type Media,
+  type OutputFile,
+  type Quality,
+  type Settings,
+  type UpdateSummary,
+} from "./bridge";
 import { appearances, Logo, Modal, Segmented, Switch } from "./components";
 
 type Screen = "setup" | "main";
-type JobKind = "setup" | "separation" | null;
+type JobKind = "setup" | "separation" | "update" | null;
 type JobState = "empty" | "ready" | "running" | "done" | "cancelled" | "failed";
 const qualities: { value: Quality; label: string }[] = [{ value: "low", label: "Low" }, { value: "high", label: "High" }];
 const message = (error: unknown) => typeof error === "string" ? error : error instanceof Error ? error.message : "Something went wrong.";
@@ -23,7 +36,7 @@ export function App() {
   const [state, setState] = useState<JobState>("empty");
   const [active, setActive] = useState<JobKind>(null);
   const activeRef = useRef<JobKind>(null);
-  const [phase, setPhase] = useState<"setup" | "models" | "separation">("setup");
+  const [phase, setPhase] = useState<"setup" | "models" | "separation" | "update">("setup");
   const [stage, setStage] = useState("Preparing setup...");
   const [percent, setPercent] = useState(0);
   const [eta, setEta] = useState<number | null>(null);
@@ -38,6 +51,8 @@ export function App() {
   const [notice, setNotice] = useState("");
   const [dragging, setDragging] = useState(false);
   const [setupFailed, setSetupFailed] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateSummary | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const selection = useRef(0);
   const handler = useRef<(event: AppEvent) => void>(() => {});
   const selectFileRef = useRef<(path: string) => void>(() => {});
@@ -48,6 +63,10 @@ export function App() {
     if (kind) started.current = Date.now();
   }
   function resetProgress() {
+    if (frame.current !== null) {
+      cancelAnimationFrame(frame.current);
+      frame.current = null;
+    }
     setPercent(0); setEta(null); setElapsed(0); setLogs([]); pendingLogs.current = [];
     setDetails(false); setError(""); setNotice("");
   }
@@ -95,6 +114,15 @@ export function App() {
       if (kind === "setup") {
         if (event.outcome === "success") void finishSetup();
         else { setSetupFailed(true); setError(event.error ?? "Setup was cancelled."); }
+      } else if (kind === "update") {
+        if (event.outcome === "success") {
+          setNotice("Launching verified installer...");
+          setUpdateInfo(null);
+        } else if (event.outcome === "cancelled") {
+          setNotice("Update download cancelled.");
+        } else {
+          setError(event.error ?? "Update failed.");
+        }
       } else if (kind === "separation") {
         if (event.outcome === "success") {
           setState("done"); setFiles(event.files); setPercent(100); setStage("Processing complete");
@@ -115,8 +143,13 @@ export function App() {
         const [config, environment] = await Promise.all([api.settings(), api.environment()]);
         if (disposed) return;
         settingsRef.current = config; setSettings(config);
-        if (environment.ready) { setScreen("main"); void refreshHardware(); }
-        else void beginSetup();
+        if (environment.ready) {
+          setScreen("main");
+          void refreshHardware();
+          if (config.auto_check_updates !== false) {
+            void checkUpdates(true);
+          }
+        } else void beginSetup();
       } catch (e) { if (!disposed) { setSetupFailed(true); setError(message(e)); } }
     })();
     return () => { disposed = true; if (frame.current !== null) cancelAnimationFrame(frame.current); };
@@ -155,13 +188,46 @@ export function App() {
       }
     });
   }
+  async function checkUpdates(silent = false) {
+    if (checkingUpdate || activeRef.current) return;
+    setCheckingUpdate(true);
+    if (!silent) { setError(""); setNotice(""); }
+    try {
+      const result = await api.checkUpdates();
+      if (result) {
+        setUpdateInfo(result);
+        setNotice(`Update v${result.version} is available (signature verified).`);
+      } else if (!silent) {
+        setNotice("You are up to date (v2.0.0).");
+      }
+    } catch (e) {
+      if (!silent) setError(message(e));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
+  async function installUpdate() {
+    if (!updateInfo || activeRef.current) return;
+    setModal(false); setError(""); setNotice("");
+    setPhase("update"); setStage("Downloading verified update..."); setPercent(0);
+    markActive("update");
+    try { await api.installUpdate(); }
+    catch (e) { markActive(null); setError(message(e)); }
+  }
   async function selectFile(path: string) {
     if (activeRef.current || screen !== "main") return;
     const request = ++selection.current;
     setError("");
     try {
-      const info = await api.probe(path);
+      const raw = await api.probe(path);
       if (request !== selection.current || activeRef.current) return;
+      const fallbackName = safeText(path).split(/[\\/]/).pop() ?? "file";
+      const info: Media = {
+        path: safeText(raw?.path, path),
+        name: safeText(raw?.name, fallbackName) || fallbackName,
+        duration: typeof raw?.duration === "number" && Number.isFinite(raw.duration) ? raw.duration : 0,
+        size: typeof raw?.size === "number" && Number.isFinite(raw.size) ? raw.size : 0,
+      };
       resetProgress(); setMedia(info); setFiles([]); setState("ready");
     } catch (e) { if (request === selection.current) setError(message(e)); }
   }
@@ -207,7 +273,7 @@ export function App() {
   const windowAction = (actionName: "minimize" | "maximize" | "close" | "drag") => {
     void api.window(actionName).catch(() => {});
   };
-  const highRam = settings?.mode === "high" && hardware && hardware.ram_gb > 0 && hardware.ram_gb < 7.5;
+  const highRam = settings?.mode === "high" && hardware && typeof hardware.ram_gb === "number" && hardware.ram_gb > 0 && hardware.ram_gb < 7.5;
   const downloadFiles = (items: OutputFile[]) => void action(
     () => api.downloads(items.map(file => file.path)), "Saved to Downloads.",
   );
@@ -236,7 +302,15 @@ export function App() {
       {error && !modal && <div className="banner error" role="alert"><AlertTriangle size={18} /><span>{error}</span>
         <button aria-label="Dismiss error" onClick={() => setError("")}><X size={16} /></button></div>}
       {notice && <div className="banner success" role="status"><Check size={17} /><span>{notice}</span>
+        {updateInfo && active !== "update" && <button className="small-button" onClick={() => void installUpdate()}>Update Now</button>}
         <button aria-label="Dismiss notification" onClick={() => setNotice("")}><X size={16} /></button></div>}
+      {active === "update" && <div className="banner warning" role="status">
+        <div style={{ flex: 1 }}>
+          <div><strong>{stage}</strong> ({Math.round(percent)}%)</div>
+          <div className="progress-track" style={{ marginTop: 6 }}><div style={{ width: `${percent}%` }} /></div>
+        </div>
+        <button className="small-button" onClick={() => void cancel()}>Cancel</button>
+      </div>}
 
       {screen === "setup" ? <section className="setup-screen">
         <Logo size={64} />
@@ -263,8 +337,8 @@ export function App() {
         <div className={`drop-zone ${dragging ? "dragging" : ""} ${media ? "loaded" : ""}`}>
           {media ? <>
             <div className="file-icon"><FileAudio size={24} /></div>
-            <div className="file-info"><strong title={media.name}>{media.name}</strong>
-              <small>{media.name.split(".").at(-1)?.toUpperCase()} · {formatDuration(media.duration)} · {formatSize(media.size)}</small></div>
+            <div className="file-info"><strong title={safeText(media.name)}>{safeText(media.name, "Selected file")}</strong>
+              <small>{getFileExtension(media.name)} · {formatDuration(media.duration)} · {formatSize(media.size)}</small></div>
             {state === "ready" && <button className="small-button" onClick={newFile}>Remove</button>}
           </> : <button className="drop-prompt" onClick={() => void browseMedia()}>
             <span className="file-icon"><AudioLines size={26} /></span>
@@ -297,9 +371,9 @@ export function App() {
         </div>}
 
         {files.length > 0 && <div className="results">
-          {files.map(file => <div className="result-row" key={file.path}>
+          {files.map(file => <div className="result-row" key={safeText(file.path, file.name)}>
             <FileAudio size={19} className="muted shrink-0" />
-            <span className="result-name" title={file.name}>{file.name}</span>
+            <span className="result-name" title={safeText(file.name)}>{safeText(file.name, "output.wav")}</span>
             <div className="result-actions">
               <button className="small-button" onClick={() => void action(() => api.open(file.path))}><FolderOpen size={14} /> Open Folder</button>
               <button className="small-button" onClick={() => downloadFiles([file])}>Save to Downloads</button>
@@ -328,17 +402,22 @@ export function App() {
           <option value="cuda" disabled={!hardware?.has_nvidia_cuda}>NVIDIA CUDA</option>
         </select>
         {hardware && <div className="hardware-detail"><HardDrive size={15} />
-          <span>{hardware.cpu_name} · {hardware.ram_gb.toFixed(1)} GB RAM · {hardware.gpu_name}</span></div>}
+          <span>{safeText(hardware.cpu_name, "CPU")} · {typeof hardware.ram_gb === "number" && Number.isFinite(hardware.ram_gb) ? hardware.ram_gb.toFixed(1) : "—"} GB RAM · {safeText(hardware.gpu_name, "GPU")}</span></div>}
       </div>
       <div className="setting-group switch-list">
         <div><span>Auto-clean Temp Folder</span><Switch label="Auto-clean Temp Folder" checked={settings.auto_clean_work}
           onChange={auto_clean_work => persist({ auto_clean_work })} /></div>
         <div><span>Keep Raw Vocals (pre-DeReverb)</span><Switch label="Keep Raw Vocals (pre-DeReverb)" checked={settings.keep_raw_vocals}
           onChange={keep_raw_vocals => persist({ keep_raw_vocals })} /></div>
+        <div><span>Check for Updates on Startup</span><Switch label="Check for Updates on Startup" checked={settings.auto_check_updates !== false}
+          onChange={auto_check_updates => persist({ auto_check_updates })} /></div>
       </div>
       <div className="setting-group settings-actions">
         <button className="secondary" disabled={!!active} onClick={() => void beginSetup(true)}><RotateCcw size={15} /> Repair Environment</button>
         <button className="secondary" onClick={() => void action(() => api.open(undefined, true))}><FolderOpen size={15} /> Open Models Folder</button>
+        <button className="secondary" disabled={checkingUpdate || !!active} onClick={() => void checkUpdates(false)}>
+          {checkingUpdate ? "Checking..." : "Check for Updates"}
+        </button>
       </div>
       <div className="version">StemStudio AI · v2.0.0</div>
     </Modal>}

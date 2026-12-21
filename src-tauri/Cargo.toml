@@ -21,6 +21,9 @@ zip = "2.4"
 rfd = { version = "0.17", default-features = false }
 arboard = { version = "3", default-features = false }
 path-clean = "1"
+ed25519-dalek = "2"
+sha2 = "0.10"
+base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

@@ -13,6 +13,7 @@ export interface Settings {
   dry_vocals: boolean;
   mdx_overlap: number;
   roformer_overlap: number;
+  auto_check_updates?: boolean;
 }
 export interface Hardware {
   has_nvidia_cuda: boolean;
@@ -32,9 +33,13 @@ export interface OutputFile {
   path: string;
   name: string;
 }
+export interface UpdateSummary {
+  version: string;
+  notes: string;
+}
 export type AppEvent =
   | { type: "drag"; state: "enter" | "leave" | "drop"; paths: string[] }
-  | { type: "job"; id: string; phase: "setup" | "models" | "separation"; stage: string; percent: number; elapsed_ms: number; eta_ms: number | null }
+  | { type: "job"; id: string; phase: "setup" | "models" | "separation" | "update"; stage: string; percent: number; elapsed_ms: number; eta_ms: number | null }
   | { type: "log"; id: string; stream: "stdout" | "stderr"; line: string }
   | { type: "finished"; id: string; outcome: "success" | "failed" | "cancelled"; files: OutputFile[]; error: string | null };
 
@@ -59,7 +64,22 @@ export const api = {
   open: (path?: string, models = false) => invoke<void>("open_folder", { path, models }),
   copy: (text: string) => invoke<void>("copy_log", { text }),
   window: (action: "minimize" | "maximize" | "close" | "drag") => invoke<void>("window_action", { action }),
+  checkUpdates: () => invoke<UpdateSummary | null>("check_for_updates"),
+  installUpdate: () => invoke<string>("install_update"),
 };
+
+export function safeText(value: unknown, fallback = ""): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return fallback;
+}
+
+export function getFileExtension(name: unknown): string {
+  const safe = safeText(name);
+  const dot = safe.lastIndexOf(".");
+  if (dot <= 0 || dot === safe.length - 1) return "FILE";
+  return safe.slice(dot + 1).toUpperCase();
+}
 
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return "—";
@@ -71,6 +91,7 @@ export function formatDuration(seconds: number): string {
 }
 
 export function formatSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;

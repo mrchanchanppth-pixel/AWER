@@ -1,6 +1,63 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
-import type { Appearance } from "./bridge";
+import { Component, useEffect, useRef, type ErrorInfo, type ReactNode } from "react";
+import { AlertTriangle, Copy, RotateCcw, X } from "lucide-react";
+import { api, type Appearance } from "./bridge";
+
+export class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null; copied: boolean }
+> {
+  state = { error: null as Error | null, copied: false };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error, copied: false };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("StemStudio AI UI Error:", error, info.componentStack);
+  }
+
+  private copyError = async () => {
+    const err = this.state.error;
+    const text = err ? `${err.name}: ${err.message}\n${err.stack ?? ""}`.trim() : "Unknown error";
+    try {
+      await api.copy(text);
+    } catch {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        // ignore clipboard failure
+      }
+    }
+    this.setState({ copied: true });
+  };
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    const details = `${this.state.error.name}: ${this.state.error.message}`;
+    return <div className="app-shell">
+      <main className="content" style={{ display: "grid", placeItems: "center", padding: "24px" }}>
+        <div className="modal" style={{ maxWidth: 520, padding: 24, gap: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <AlertTriangle size={22} color="#dc2626" />
+            <h2 style={{ fontSize: 19 }}>Unexpected UI Error</h2>
+          </div>
+          <p className="subtitle" style={{ marginTop: 0 }}>
+            StemStudio AI caught an unexpected interface error instead of closing or showing a blank screen.
+          </p>
+          <pre className="log-output" style={{ marginTop: 0, maxHeight: 160 }}>{details}</pre>
+          <div className="button-row" style={{ gap: 10 }}>
+            <button className="primary" onClick={() => window.location.reload()}>
+              <RotateCcw size={15} /> Reload
+            </button>
+            <button className="secondary" onClick={() => void this.copyError()}>
+              <Copy size={15} /> {this.state.copied ? "Copied!" : "Copy Error"}
+            </button>
+          </div>
+        </div>
+      </main>
+    </div>;
+  }
+}
 
 export function Logo({ size = 36 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 128 128" aria-hidden="true" className="shrink-0">

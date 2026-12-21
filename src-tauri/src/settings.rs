@@ -31,6 +31,7 @@ pub struct Settings {
     pub dry_vocals: bool,
     pub mdx_overlap: f64,
     pub roformer_overlap: u32,
+    pub auto_check_updates: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -45,6 +46,7 @@ impl Default for Settings {
             dry_vocals: true,
             mdx_overlap: 0.25,
             roformer_overlap: 4,
+            auto_check_updates: true,
         }
     }
 }
@@ -95,7 +97,7 @@ fn sanitize(mut settings: Settings) -> Settings {
         .unwrap_or_else(|_| downloads())
         .to_string_lossy()
         .into_owned();
-    if !(0.01..1.0).contains(&settings.mdx_overlap) {
+    if !(0.01..1.0).contains(&settings.mdx_overlap) || !settings.mdx_overlap.is_finite() {
         settings.mdx_overlap = 0.25;
     }
     settings.roformer_overlap = settings.roformer_overlap.clamp(1, 16);

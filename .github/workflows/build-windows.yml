@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag (e.g. v1.0.0)"
+        description: "Release tag (e.g. v2.0.0)"
         required: false
         default: ""
 
@@ -17,17 +17,32 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "20.19.0"
+          cache: npm
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-          cache: "pip"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
 
       - name: Resolve version & tag
         id: meta
@@ -44,52 +59,50 @@ jobs:
           $ver = $tag.TrimStart("v", "V")
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$ver" >> $env:GITHUB_OUTPUT
-          Set-Content -Path "VERSION" -Value "$ver`n" -NoNewline
+          Set-Content -Path "VERSION" -Value "$ver" -NoNewline
           Write-Host "Building StemStudio AI $ver ($tag)"
 
-      - name: Install build dependencies
+      - name: Verify Python DSP file integrity
         shell: pwsh
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install pyinstaller cryptography customtkinter pillow tkinterdnd2 soundfile numpy audioread==3.1.0 sounddevice
-
-      - name: Build lightweight GUI bundle (PyInstaller --onedir)
-        shell: pwsh
-        run: |
-          pyinstaller --noconfirm --clean StemStudioAI.spec
-          if (-not (Test-Path "dist\StemStudioAI\StemStudioAI.exe")) {
-            throw "PyInstaller did not produce dist\StemStudioAI\StemStudioAI.exe"
+          $expected = "9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E"
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath separate_stems.py).Hash -ne $expected) {
+            throw "separate_stems.py hash mismatch!"
           }
+          python -m py_compile runtime_bridge.py
+
+      - name: Install frontend dependencies & run tests
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check Rust formatting & tests
+        shell: pwsh
+        run: |
+          cargo fmt --manifest-path src-tauri/Cargo.toml --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Ensure Inno Setup is installed
         shell: pwsh
         run: |
-          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)?.Source
-          if (-not $iscc) {
-            $defaultPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-            if (Test-Path $defaultPath) {
-              $iscc = $defaultPath
-            } else {
-              choco install innosetup -y --no-progress
-              $iscc = $defaultPath
-            }
+          $base = [Environment]::GetFolderPath("ProgramFilesX86")
+          $installed = @("Inno Setup 6\ISCC.exe", "Inno Setup 7\ISCC.exe") |
+            Where-Object { Test-Path -LiteralPath (Join-Path $base $_) }
+          if (-not $installed -and -not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          if (-not (Test-Path $iscc)) {
-            throw "ISCC.exe not found after install."
-          }
-          "ISCC=$iscc" >> $env:GITHUB_ENV
 
-      - name: Compile Inno Setup installer
+      - name: Build Tauri v2 Windows installer
         shell: pwsh
-        run: |
-          & "$env:ISCC" "/DAppVersion=${{ steps.meta.outputs.version }}" "installer.iss"
-          if (-not (Test-Path "dist_installer\StemStudioAI-Setup.exe")) {
-            throw "Inno Setup did not produce dist_installer\StemStudioAI-Setup.exe"
-          }
-          $sizeMb = [math]::Round((Get-Item "dist_installer\StemStudioAI-Setup.exe").Length / 1MB, 2)
-          Write-Host "Installer size: $sizeMb MB"
+        run: ./scripts/build-windows.ps1
 
-      - name: Generate and Ed25519-sign latest.json
+      - name: Generate, Ed25519-sign, and verify latest.json
         shell: pwsh
         env:
           SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
@@ -100,10 +113,12 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:SIGNING_PRIVATE_KEY)) {
             throw "Missing GitHub Secret: UPDATE_SIGNING_PRIVATE_KEY"
           }
+          python -m pip install --quiet cryptography
           @'
           import base64, hashlib, json, os
           from pathlib import Path
           from cryptography.hazmat.primitives import serialization
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
           exe_path = Path("dist_installer/StemStudioAI-Setup.exe")
           sha = hashlib.sha256(exe_path.read_bytes()).hexdigest().lower()
@@ -124,8 +139,13 @@ jobs:
           pem_bytes = os.environ["SIGNING_PRIVATE_KEY"].strip().encode("utf-8")
           priv = serialization.load_pem_private_key(pem_bytes, password=None)
           sig = priv.sign(manifest_bytes)
-          Path("dist_installer/latest.json.sig").write_bytes(base64.b64encode(sig))
-          print("Signed latest.json successfully. SHA-256:", sha)
+          sig_b64 = base64.b64encode(sig)
+          Path("dist_installer/latest.json.sig").write_bytes(sig_b64)
+
+          # Self-verify against the embedded public key
+          pub = Ed25519PublicKey.from_public_bytes(base64.b64decode("v98dOuzkkwYUoa4fFhnejKn65yWaQTEzGU7bGwzf53I="))
+          pub.verify(base64.b64decode(sig_b64), manifest_bytes)
+          print(f"Signed and verified latest.json for {tag} ({exe_path.stat().st_size} bytes, SHA-256: {sha})")
           '@ | python -
 
       - name: Publish GitHub Release
