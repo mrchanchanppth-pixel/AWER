@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "StemStudio AI",
+  "version": "2.0.0",
+  "identifier": "com.stemstudio.ai",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{
+      "label": "main",
+      "title": "StemStudio AI",
+      "width": 880,
+      "height": 740,
+      "minWidth": 360,
+      "minHeight": 480,
+      "decorations": false
+    }]
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "resources": {
+      "../bootstrap.py": "resources/python/bootstrap.py",
+      "../separate_stems.py": "resources/python/separate_stems.py",
+      "../models.json": "resources/python/models.json",
+      "../requirements.txt": "resources/python/requirements.txt",
+      "../hardware.py": "resources/python/hardware.py",
+      "../theme.py": "resources/python/theme.py",
+      "../runtime_bridge.py": "resources/python/runtime_bridge.py",
+      "../VERSION": "resources/python/VERSION"
+    }
+  }
+}

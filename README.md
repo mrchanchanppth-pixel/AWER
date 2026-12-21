@@ -1,61 +1,38 @@
 # StemStudio AI
 
-Clean, responsive Windows desktop application for 2-stem vocal & acoustic guitar separation (Python 3.12 + CustomTkinter), featuring an isolated first-run portable runtime bootstrapper, Ed25519-signed auto-updates, and automated GitHub Actions builds.
+Windows desktop application for separating vocals and guitar from audio and video. Version 2 uses Tauri v2, Rust, React, TypeScript, and Tailwind CSS.
 
-- **Quality Modes**: `Low` (default CPU-friendly MDX-Net ensemble + VR DeReverb) and `High` (Studio Max RoFormer pipeline).
-- **Theme**: Deep Crimson matte palette (`#1C090C` / `#2A0D12` / `#3B1218` / `#5C1C26` / `#991B2D`) with **Blue ON (`#2563EB`) / Green OFF (`#16A34A`)** toggle switches.
-- **Storage Separation**:
-  - Runtime, Python 3.12.10, FFmpeg, and AI models: `%LOCALAPPDATA%\StemStudioAI\`
-  - Default exported `.wav` stems: `%USERPROFILE%\Downloads\StemStudioAI\`
+## Desktop behavior
 
-## Local Development
+- Choose or drop an MP4, MKV, MOV, WAV, MP3, FLAC, or M4A file.
+- Low uses the existing MDX ensemble. High uses the existing RoFormer pipeline and downloads its models when first requested.
+- Setup installs the portable Python 3.12 runtime, FFmpeg, Python packages, and Low models under `%LOCALAPPDATA%\StemStudioAI`.
+- Finished WAVs default to `%USERPROFILE%\Downloads\StemStudioAI`. Existing files are kept when names collide.
+- Settings include appearance, output folder, compute preference, temporary file cleanup, and raw vocals.
+
+The Python DSP and bootstrap scripts remain the source of the separation and setup behavior. The desktop adapter is in `runtime_bridge.py`. The original CustomTkinter files remain available for historical reference.
+
+## Windows development
+
+Install Node.js 20.19 or newer, Rust stable with the Windows C++ build tools, WebView2, Python 3.12, and Inno Setup 6.5 or newer.
 
 ```powershell
-# Run desktop app (uses .venv fallback in dev; portable runtime preferred when installed)
-.\.venv\Scripts\python.exe app.py
-
-# Preview First-Run Setup screen
-.\.venv\Scripts\python.exe app.py --setup
-
-# Inspect bootstrapper plan without downloading
-.\.venv\Scripts\python.exe bootstrap.py --dry-run
+npm ci
+npm test
+npm run build
+cargo check --locked --manifest-path src-tauri/Cargo.toml
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+npm run tauri dev
 ```
 
-## Release & Auto-Update Setup (One-Time)
+Regenerate the checked-in icon assets after editing `assets/logo.svg` with `npm run icons`.
 
-1. **Generate Ed25519 signing keys** (run once locally):
-   ```powershell
-   .\.venv\Scripts\python.exe generate_signing_keys.py
-   ```
-   - This creates `update_signing_private.pem` (**NEVER commit it**; `*.pem` is in `.gitignore`).
-   - Verify `ED25519_PUBLIC_KEY_B64` in `updater.py` matches the printed Base64 public key.
+## Windows installer
 
-2. **Add the private key to GitHub Secrets**:
-   - Copy the key contents to clipboard:
-     ```powershell
-     Get-Content update_signing_private.pem -Raw | Set-Clipboard
-     ```
-   - In GitHub (`https://github.com/mrchanchanppth-pixel/AWER`):
-     **Settings → Secrets and variables → Actions → New repository secret**
-   - Name: `UPDATE_SIGNING_PRIVATE_KEY`
-   - Value: paste the full contents of `update_signing_private.pem`.
+```powershell
+./scripts/build-windows.ps1
+```
 
-3. **Push code to `main`**:
-   ```powershell
-   git init
-   git remote add origin https://github.com/mrchanchanppth-pixel/AWER.git
-   git add .
-   git commit -m "Initial StemStudio AI v1.0.0"
-   git push -u origin main
-   ```
+The script builds the Tauri executable and compiles the per-user Inno Setup installer into `dist_installer\StemStudioAI-Setup.exe`. It includes a small WebView2 bootstrapper for machines without the runtime. Audio models and Python packages are downloaded during setup and are excluded from the installer.
 
-4. **Publish a release via tag**:
-   ```powershell
-   git tag v1.0.0
-   git push origin v1.0.0
-   ```
-   GitHub Actions (`.github/workflows/build-windows.yml`) automatically:
-   - Builds the lightweight PyInstaller `--onedir` bundle (`dist\StemStudioAI\`).
-   - Compiles the Inno Setup installer (`dist_installer\StemStudioAI-Setup.exe`).
-   - Computes SHA-256, writes `latest.json`, signs it into `latest.json.sig` with `UPDATE_SIGNING_PRIVATE_KEY`.
-   - Publishes all three assets to the GitHub Release for `v1.0.0`.
+The Windows desktop build check runs on pull requests and pushes to `main`. The existing release workflow is for the legacy application and is outside the desktop build check. Signed updating and release publication remain unimplemented for v2.
