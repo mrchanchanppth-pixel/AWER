@@ -8,6 +8,8 @@ update_signing_private.pem
 # Build & packaging outputs
 dist/
 build/
+build/*.txt
+build/*.csv
 dist_installer/
 node_modules/
 src-tauri/target/
