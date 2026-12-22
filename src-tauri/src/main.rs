@@ -33,6 +33,12 @@ struct OutputFile {
 }
 
 #[derive(Clone, Serialize)]
+struct AudioPreview {
+    duration: f64,
+    peaks: Vec<f32>,
+}
+
+#[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Event {
     Drag {
@@ -747,11 +753,15 @@ fn start_separation(app: AppHandle, path: String, mode: String) -> Result<String
             }
             Ok(files)
         })();
-        if config.auto_clean_work {
-            let _ = fs::remove_dir_all(job_dir);
+        if cleanup_work_dir(job.cancelled(), config.auto_clean_work, result.is_ok()) {
+            let _ = fs::remove_dir_all(&job_dir);
         }
         result
     })
+}
+
+fn cleanup_work_dir(cancelled: bool, auto_clean: bool, succeeded: bool) -> bool {
+    cancelled || auto_clean || !succeeded
 }
 
 #[tauri::command]
@@ -788,27 +798,265 @@ fn normalize_windows_path(path: &Path) -> PathBuf {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum OpenTarget {
+    SelectFile(PathBuf),
+    OpenDir(PathBuf),
+}
+
+fn explorer_select_arg(path: &Path) -> String {
+    format!("/select,\"{}\"", path.to_string_lossy())
+}
+
+/// Resolve what Explorer should open. Existing files are selected in place;
+/// missing paths fall back to the nearest existing parent directory and never
+/// to Documents or any unrelated shell default.
+fn resolve_open_target(path: Option<&str>, models: bool) -> OpenTarget {
+    let (target, may_create) = if models {
+        (settings::runtime_root().join("models"), true)
+    } else if let Some(path) = path {
+        (normalize_windows_path(Path::new(path)), false)
+    } else {
+        let output = PathBuf::from(settings::load().output_dir);
+        (normalize_windows_path(&output), true)
+    };
+    if target.is_file() {
+        return OpenTarget::SelectFile(target);
+    }
+    if target.is_dir() {
+        return OpenTarget::OpenDir(target);
+    }
+    if may_create {
+        return OpenTarget::OpenDir(target);
+    }
+    let mut cursor = target.parent();
+    while let Some(dir) = cursor {
+        if dir.is_dir() {
+            return OpenTarget::OpenDir(dir.to_path_buf());
+        }
+        cursor = dir.parent();
+    }
+    OpenTarget::OpenDir(
+        target
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| target.clone()),
+    )
+}
+
+#[cfg(windows)]
+fn launch_open_target(target: &OpenTarget) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    match target {
+        OpenTarget::SelectFile(file) => {
+            let mut cmd = Command::new("explorer.exe");
+            cmd.raw_arg(explorer_select_arg(file));
+            cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+        }
+        OpenTarget::OpenDir(dir) => {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            Command::new("explorer.exe")
+                .arg(dir)
+                .spawn()
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn launch_open_target(target: &OpenTarget) -> Result<(), String> {
+    let dir = match target {
+        OpenTarget::SelectFile(file) => file.parent().unwrap_or(file),
+        OpenTarget::OpenDir(dir) => dir.as_path(),
+    };
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    Command::new("xdg-open")
+        .arg(dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn open_folder(path: Option<String>, models: bool) -> Result<(), String> {
-    let raw_target = if models {
-        settings::runtime_root().join("models")
-    } else {
-        path.map(PathBuf::from).unwrap_or_else(settings::downloads)
-    };
-    let target = normalize_windows_path(&raw_target);
-    if target.is_file() {
-        Command::new("explorer.exe")
-            .arg(format!("/select,{}", target.to_string_lossy()))
-            .spawn()
-            .map_err(|e| e.to_string())?;
-    } else {
-        fs::create_dir_all(&target).map_err(|e| e.to_string())?;
-        Command::new("explorer.exe")
-            .arg(target)
-            .spawn()
-            .map_err(|e| e.to_string())?;
+    let target = resolve_open_target(path.as_deref(), models);
+    launch_open_target(&target)
+}
+
+fn read_u16(bytes: &[u8], offset: usize) -> Option<u16> {
+    let slice = bytes.get(offset..offset + 2)?;
+    Some(u16::from_le_bytes([slice[0], slice[1]]))
+}
+
+fn wav_sample_peak(bytes: &[u8], offset: usize, format: u16, bits: u16) -> Option<f32> {
+    match (format, bits) {
+        (1, 8) => Some(((bytes[offset] as f32) - 128.0) / 128.0),
+        (1, 16) => Some(i16::from_le_bytes([bytes[offset], bytes[offset + 1]]) as f32 / 32768.0),
+        (1, 24) => {
+            let raw =
+                i32::from_le_bytes([0, bytes[offset], bytes[offset + 1], bytes[offset + 2]]) >> 8;
+            Some(raw as f32 / 8_388_608.0)
+        }
+        (1, 32) => Some(
+            i32::from_le_bytes([
+                bytes[offset],
+                bytes[offset + 1],
+                bytes[offset + 2],
+                bytes[offset + 3],
+            ]) as f32
+                / 2_147_483_648.0,
+        ),
+        (3, 32) => Some(
+            f32::from_le_bytes([
+                bytes[offset],
+                bytes[offset + 1],
+                bytes[offset + 2],
+                bytes[offset + 3],
+            ])
+            .abs(),
+        ),
+        (3, 64) => Some(
+            f64::from_le_bytes([
+                bytes[offset],
+                bytes[offset + 1],
+                bytes[offset + 2],
+                bytes[offset + 3],
+                bytes[offset + 4],
+                bytes[offset + 5],
+                bytes[offset + 6],
+                bytes[offset + 7],
+            ])
+            .abs() as f32,
+        ),
+        _ => None,
     }
-    Ok(())
+}
+
+/// Extract compact peak data from a PCM/float RIFF WAV file for the preview waveform.
+fn wav_preview_data(path: &Path, buckets: usize) -> Result<AudioPreview, String> {
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return Err("Preview requires a RIFF WAV file.".into());
+    }
+    let mut position = 12usize;
+    let mut fmt: Option<(u16, u16, u32, u16, u16)> = None;
+    let mut data: Option<(usize, usize)> = None;
+    while position + 8 <= bytes.len() {
+        let id = &bytes[position..position + 4];
+        let size = u32::from_le_bytes([
+            bytes[position + 4],
+            bytes[position + 5],
+            bytes[position + 6],
+            bytes[position + 7],
+        ]) as usize;
+        let body = position + 8;
+        let end = body
+            .checked_add(size)
+            .filter(|end| *end <= bytes.len())
+            .ok_or("WAV chunk extends past the end of the file.")?;
+        if id == b"fmt " {
+            if size < 16 {
+                return Err("WAV format chunk is too short.".into());
+            }
+            let mut format = read_u16(&bytes, body).ok_or("Missing WAV format.")?;
+            let channels = read_u16(&bytes, body + 2).ok_or("Missing WAV channels.")?;
+            let rate = u32::from_le_bytes([
+                bytes[body + 4],
+                bytes[body + 5],
+                bytes[body + 6],
+                bytes[body + 7],
+            ]);
+            let block_align = read_u16(&bytes, body + 12).ok_or("Missing WAV block alignment.")?;
+            let bits = read_u16(&bytes, body + 14).ok_or("Missing WAV bit depth.")?;
+            // WAVE_FORMAT_EXTENSIBLE stores the real format tag in its SubFormat GUID.
+            if format == 0xFFFE && size >= 40 {
+                format = read_u16(&bytes, body + 24).unwrap_or(format);
+            }
+            fmt = Some((format, channels, rate, bits, block_align));
+        } else if id == b"data" {
+            data = Some((body, end));
+            if fmt.is_some() {
+                break;
+            }
+        }
+        position = end + (size & 1);
+    }
+    let (format, channels, rate, bits, block_align) = fmt.ok_or("WAV format chunk is missing.")?;
+    let (data_start, data_end) = data.ok_or("WAV audio data is missing.")?;
+    if channels == 0 || channels > 8 || rate == 0 {
+        return Err("WAV channel layout is invalid.".into());
+    }
+    let sample_bytes = (bits / 8) as usize;
+    let minimum_align = channels as usize * sample_bytes;
+    let frame_bytes = if block_align as usize >= minimum_align {
+        block_align as usize
+    } else {
+        return Err("WAV block alignment is invalid.".into());
+    };
+    if !matches!((format, bits), (1, 8 | 16 | 24 | 32) | (3, 32 | 64)) {
+        return Err("Preview supports PCM and IEEE float WAV files.".into());
+    }
+    let frames = (data_end - data_start) / frame_bytes;
+    if frames == 0 {
+        return Err("WAV file contains no audio frames.".into());
+    }
+    let bucket_count = buckets.clamp(16, 512);
+    let mut peaks = vec![0.0f32; bucket_count];
+    let mut overall_peak = 0.0f32;
+    for frame in 0..frames {
+        let bucket = frame * bucket_count / frames;
+        let base = data_start + frame * frame_bytes;
+        let mut peak = 0.0f32;
+        for channel in 0..channels as usize {
+            let offset = base + channel * sample_bytes;
+            let sample = wav_sample_peak(&bytes, offset, format, bits)
+                .ok_or("WAV audio data is truncated.")?
+                .abs();
+            if sample.is_finite() {
+                peak = peak.max(sample);
+            }
+        }
+        if peak > peaks[bucket] {
+            peaks[bucket] = peak;
+        }
+        if peak > overall_peak {
+            overall_peak = peak;
+        }
+    }
+    let scale = if overall_peak > 1e-6 {
+        1.0 / overall_peak
+    } else {
+        0.0
+    };
+    for peak in &mut peaks {
+        *peak = ((*peak * scale).clamp(0.0, 1.0) * 1000.0).round() / 1000.0;
+    }
+    Ok(AudioPreview {
+        duration: frames as f64 / rate as f64,
+        peaks,
+    })
+}
+
+#[tauri::command]
+fn prepare_audio_preview(app: AppHandle, path: String) -> Result<AudioPreview, String> {
+    let raw = PathBuf::from(&path);
+    if !raw.is_absolute() {
+        return Err("Preview path must be absolute.".into());
+    }
+    let target = normalize_windows_path(&raw);
+    let is_wav = target
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("wav"));
+    if !is_wav || !target.is_file() {
+        return Err("Preview is only available for existing WAV files.".into());
+    }
+    let preview = wav_preview_data(&target, 56)?;
+    app.asset_protocol_scope()
+        .allow_file(&target)
+        .map_err(|e| format!("Could not authorize preview playback: {e}"))?;
+    Ok(preview)
 }
 
 #[tauri::command]
@@ -911,6 +1159,7 @@ fn main() {
             cancel_job,
             save_to_downloads,
             open_folder,
+            prepare_audio_preview,
             copy_log,
             window_action,
             check_for_updates,
@@ -1043,5 +1292,97 @@ mod tests {
         assert!(!s.contains(".."));
         #[cfg(windows)]
         assert!(!s.contains('/'));
+    }
+
+    fn write_test_wav(path: &Path, samples: &[i16], rate: u32) {
+        let channels: u16 = 2;
+        let bits: u16 = 16;
+        let byte_rate = rate * channels as u32 * (bits / 8) as u32;
+        let block_align = channels * (bits / 8);
+        let data_len = (samples.len() * channels as usize * (bits / 8) as usize) as u32;
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&channels.to_le_bytes());
+        bytes.extend_from_slice(&rate.to_le_bytes());
+        bytes.extend_from_slice(&byte_rate.to_le_bytes());
+        bytes.extend_from_slice(&block_align.to_le_bytes());
+        bytes.extend_from_slice(&bits.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_len.to_le_bytes());
+        for sample in samples {
+            bytes.extend_from_slice(&sample.to_le_bytes());
+            bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+        fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn explorer_select_argument_quotes_the_exact_wav_path() {
+        let file = Path::new(r"C:\Users\Test User\Downloads\StemStudioAI\song_vocals.wav");
+        assert_eq!(
+            explorer_select_arg(file),
+            r#"/select,"C:\Users\Test User\Downloads\StemStudioAI\song_vocals.wav""#
+        );
+    }
+
+    #[test]
+    fn open_target_selects_wav_and_falls_back_to_parent() {
+        let root = std::env::temp_dir().join(format!("stemstudio-open-{}", Uuid::new_v4()));
+        let nested = root.join("StemStudioAI");
+        fs::create_dir_all(&nested).unwrap();
+        let wav = nested.join("song_vocals.wav");
+        fs::write(&wav, b"wav").unwrap();
+
+        let existing = resolve_open_target(Some(&wav.to_string_lossy()), false);
+        assert_eq!(
+            existing,
+            OpenTarget::SelectFile(normalize_windows_path(&wav))
+        );
+
+        let missing = nested.join("missing.wav");
+        let fallback = resolve_open_target(Some(&missing.to_string_lossy()), false);
+        assert_eq!(
+            fallback,
+            OpenTarget::OpenDir(normalize_windows_path(&nested))
+        );
+        assert!(!format!("{fallback:?}").to_lowercase().contains("documents"));
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn wav_preview_data_extracts_duration_and_normalized_peaks() {
+        let dir = std::env::temp_dir().join(format!("stemstudio-preview-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("stem.wav");
+        let mut samples = Vec::new();
+        for i in 0..8000 {
+            let amp = ((i as f32) / 8000.0 * std::f32::consts::PI).sin();
+            samples.push((amp * 16000.0) as i16);
+        }
+        write_test_wav(&wav, &samples, 8000);
+        let preview = wav_preview_data(&wav, 56).unwrap();
+        assert!((preview.duration - 1.0).abs() < 0.01);
+        assert_eq!(preview.peaks.len(), 56);
+        let max = preview.peaks.iter().copied().fold(0.0f32, f32::max);
+        assert!(
+            (max - 1.0).abs() < 0.01,
+            "expected normalized peak, got {max}"
+        );
+        assert!(preview.peaks.iter().any(|p| *p < 0.2));
+        assert!(preview.peaks.iter().all(|p| (0.0..=1.0).contains(p)));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn cancelled_or_failed_jobs_always_clean_work_dirs() {
+        assert!(cleanup_work_dir(true, false, true));
+        assert!(cleanup_work_dir(false, false, false));
+        assert!(cleanup_work_dir(false, true, true));
+        assert!(!cleanup_work_dir(false, false, true));
     }
 }

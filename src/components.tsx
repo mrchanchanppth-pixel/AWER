@@ -70,11 +70,11 @@ export function Logo({ size = 36 }: { size?: number }) {
   </svg>;
 }
 
-export function Segmented<T extends string>({ label, value, options, onChange, disabled = false }: {
+export function Segmented<T extends string>({ label, value, options, onChange, disabled = false, className = "" }: {
   label: string; value: T; options: { value: T; label: string }[];
-  onChange: (value: T) => void; disabled?: boolean;
+  onChange: (value: T) => void; disabled?: boolean; className?: string;
 }) {
-  return <div role="group" aria-label={label} className="segmented">
+  return <div role="group" aria-label={label} className={`segmented${className ? ` ${className}` : ""}`}>
     {options.map(option => <button key={option.value} type="button" disabled={disabled}
       aria-pressed={value === option.value} onClick={() => onChange(option.value)}>{option.label}</button>)}
   </div>;

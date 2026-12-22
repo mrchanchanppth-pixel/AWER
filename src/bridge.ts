@@ -1,5 +1,6 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 
+export const APP_VERSION = "2.1.0";
 export type Appearance = "dark" | "system" | "light";
 export type Quality = "low" | "high";
 export interface Settings {
@@ -33,6 +34,10 @@ export interface OutputFile {
   path: string;
   name: string;
 }
+export interface AudioPreview {
+  duration: number;
+  peaks: number[];
+}
 export interface UpdateSummary {
   version: string;
   notes: string;
@@ -62,6 +67,7 @@ export const api = {
   cancel: () => invoke<void>("cancel_job"),
   downloads: (paths: string[]) => invoke<string[]>("save_to_downloads", { paths }),
   open: (path?: string, models = false) => invoke<void>("open_folder", { path, models }),
+  prepareAudioPreview: (path: string) => invoke<AudioPreview>("prepare_audio_preview", { path }),
   copy: (text: string) => invoke<void>("copy_log", { text }),
   window: (action: "minimize" | "maximize" | "close" | "drag") => invoke<void>("window_action", { action }),
   checkUpdates: () => invoke<UpdateSummary | null>("check_for_updates"),
@@ -88,6 +94,19 @@ export function formatDuration(seconds: number): string {
   const minutes = Math.floor((value % 3600) / 60);
   const secs = String(value % 60).padStart(2, "0");
   return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${secs}` : `${minutes}:${secs}`;
+}
+
+export function formatClock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "0:00";
+  const value = Math.floor(seconds);
+  const hours = Math.floor(value / 3600);
+  const minutes = Math.floor((value % 3600) / 60);
+  const secs = String(value % 60).padStart(2, "0");
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${secs}` : `${minutes}:${secs}`;
+}
+
+export function previewUrl(path: string): string {
+  return isTauri() ? convertFileSrc(path) : path;
 }
 
 export function formatSize(bytes: number): string {
