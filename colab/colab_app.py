@@ -71,9 +71,10 @@ DSP_SCRIPT = REPO_ROOT / "separate_stems.py"
 MODELS_MANIFEST = REPO_ROOT / "models.json"
 LOGO_PATH = REPO_ROOT / "assets" / "logo.svg"
 
-# Palette: dark obsidian with red accent; toggles are blue ON / green OFF.
+# Palette: neutral obsidian with crisp white text, red accent; blue ON / green OFF.
 COLOR_BG = "#111214"
 COLOR_PANEL = "#1A1B1F"
+COLOR_BORDER = "#2A2B32"
 COLOR_ACCENT = "#DC2626"
 COLOR_TOGGLE_ON = "#2563EB"
 COLOR_TOGGLE_OFF = "#16A34A"
@@ -574,6 +575,16 @@ def _first_output(output_dir: Path, pattern: str) -> Path | None:
     return None
 
 
+def _ui_update(**kwargs: Any) -> Any:
+    """Build a Gradio partial update (works with Gradio 5 and 6)."""
+    try:
+        import gradio as gr
+
+        return gr.update(**kwargs)
+    except Exception:
+        return dict(kwargs)
+
+
 # ---------------------------------------------------------------------------
 # UI rendering
 # ---------------------------------------------------------------------------
@@ -585,31 +596,36 @@ CUSTOM_CSS = f"""
   --background-fill-secondary: {COLOR_PANEL};
   --block-background-fill: {COLOR_PANEL};
   --panel-background-fill: {COLOR_PANEL};
-  --input-background-fill: #15161A;
-  --border-color-primary: #2A2C33;
+  --input-background-fill: #141518;
+  --border-color-primary: {COLOR_BORDER};
   --border-color-accent: {COLOR_ACCENT};
   --color-accent: {COLOR_ACCENT};
   --color-accent-soft: rgba(220, 38, 38, 0.14);
   --button-primary-background-fill: {COLOR_ACCENT};
   --button-primary-background-fill-hover: #B91C1C;
   --button-primary-text-color: #FFFFFF;
-  --button-secondary-background-fill: #1A1B1F;
+  --button-secondary-background-fill: {COLOR_PANEL};
   --button-secondary-background-fill-hover: #22242A;
-  --button-secondary-border-color: #2A2C33;
+  --button-secondary-border-color: {COLOR_BORDER};
   --button-secondary-text-color: #E5E7EB;
   --body-text-color: #F3F4F6;
   --body-text-color-subdued: #9CA3AF;
   --block-label-text-color: #E5E7EB;
-  --block-border-color: #2A2C33;
+  --block-border-color: {COLOR_BORDER};
   --link-text-color: #F87171;
   --checkbox-background-color: {COLOR_TOGGLE_OFF};
   --checkbox-background-color-selected: {COLOR_TOGGLE_ON};
   --checkbox-border-color: {COLOR_TOGGLE_OFF};
   --checkbox-border-color-selected: {COLOR_TOGGLE_ON};
   --checkbox-label-text-color: #E5E7EB;
-  --checkbox-label-background-fill: {COLOR_PANEL};
+  --checkbox-label-background-fill: transparent;
   --slider-color: {COLOR_ACCENT};
   --loader-color: {COLOR_ACCENT};
+  --block-border-width: 1px;
+  --block-radius: 12px;
+  --block-padding: 12px;
+  --layout-gap: 12px;
+  --form-gap-width: 10px;
 }}
 
 html, body, gradio-app, .gradio-container {{
@@ -617,17 +633,35 @@ html, body, gradio-app, .gradio-container {{
   color: #F3F4F6 !important;
 }}
 
+html, body {{
+  margin: 0 !important;
+  padding: 0 !important;
+}}
+
 .gradio-container {{
   width: 100% !important;
-  max-width: 900px !important;
+  max-width: 1120px !important;
   box-sizing: border-box !important;
   margin: 0 auto !important;
-  padding: 20px 16px 32px !important;
+  padding: 12px 16px 12px !important;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif !important;
 }}
 
 .gradio-container .main {{
-  padding: 14px 18px !important;
+  padding: 0 !important;
+  background: transparent !important;
+}}
+
+.gradio-container .main > .wrap {{
+  padding: 0 !important;
+  gap: 0 !important;
+}}
+
+.gradio-container main.contain {{
+  width: 100% !important;
+  max-width: none !important;
+  padding: 0 !important;
+  gap: 0 !important;
 }}
 
 /* Hide Gradio's default footer links (Built with Gradio, Use via API, Settings). */
@@ -639,46 +673,68 @@ footer,
   display: none !important;
 }}
 
-/* Gradio 6 wraps form components in .form containers; keep them invisible so
-   every component owns its own card styling (Gradio 5 has no .form wrappers). */
+/* Gradio 6 wraps form components in .form containers; keep every wrapper
+   unboxed so each Studio card owns its own surface styling. */
 .gradio-container .form {{
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   border-radius: 0 !important;
+  padding: 0 !important;
   overflow: visible !important;
+  gap: 10px !important;
+  min-width: 0 !important;
+  width: 100% !important;
 }}
 
-/* Keep header/status/footer HTML wrappers unboxed. */
+/* Unboxed HTML + status wrappers. */
 .gradio-container .hero-wrap,
 .gradio-container .hero-wrap .html-container,
 .gradio-container .status-wrap,
 .gradio-container .status-wrap .html-container,
 .gradio-container .footer-wrap,
-.gradio-container .footer-wrap .html-container {{
+.gradio-container .footer-wrap .html-container,
+.gradio-container .card-head-wrap,
+.gradio-container .card-head-wrap .html-container,
+.gradio-container .empty-wrap,
+.gradio-container .empty-wrap .html-container,
+.gradio-container .stem-title-wrap,
+.gradio-container .stem-title-wrap .html-container {{
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   border-radius: 0 !important;
   padding: 0 !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  overflow: visible !important;
 }}
 
+/* ---------------------------------------------------------------- Header */
 .hero {{
-  padding: 6px 0 10px;
+  padding: 2px 0 10px;
+  border-bottom: 1px solid #1E1F24;
+  margin-bottom: 12px;
 }}
 
 .brand-row {{
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}}
+
+.brand-left {{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }}
 
 .brand-logo {{
-  width: 46px;
-  height: 46px;
-  border-radius: 13px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   flex: 0 0 auto;
   display: block;
 }}
@@ -688,42 +744,33 @@ footer,
   align-items: center;
   justify-content: center;
   background: {COLOR_PANEL};
-  border: 1px solid #2A2C33;
+  border: 1px solid {COLOR_BORDER};
   color: #F87171;
   font-weight: 800;
-  font-size: 0.9rem;
+  font-size: 0.78rem;
 }}
 
-.brand-copy {{ text-align: left; }}
-
 .hero-title {{
-  font-size: 1.85rem;
+  font-size: 1.32rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: #FFFFFF;
-  line-height: 1.15;
+  line-height: 1.1;
   margin: 0;
-}}
-
-.hero-sub {{
-  color: #9CA3AF;
-  font-size: 0.9rem;
-  margin-top: 3px;
+  white-space: nowrap;
 }}
 
 .device-pill {{
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: {COLOR_PANEL};
-  border: 1px solid #2A2C33;
   border-radius: 999px;
-  padding: 5px 12px;
-  color: #E5E7EB;
-  font-size: 0.78rem;
+  padding: 5px 11px;
+  font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
+  flex: 0 0 auto;
 }}
 
 .device-dot {{
@@ -731,139 +778,466 @@ footer,
   height: 7px;
   border-radius: 50%;
   display: inline-block;
-  background: #9CA3AF;
 }}
 
-.device-pill.is-gpu .device-dot {{ background: {COLOR_TOGGLE_ON}; }}
-.device-pill.is-gpu {{ border-color: rgba(37, 99, 235, 0.45); }}
-.device-pill.is-cpu {{ color: #9CA3AF; }}
+.device-pill.is-gpu {{
+  background: rgba(22, 163, 74, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  color: #86EFAC;
+}}
 
-/* Rounded upload card */
-.gradio-container .upload-box {{
-  background: {COLOR_PANEL} !important;
-  border: 1px dashed #34363D !important;
-  border-radius: 18px !important;
+.device-pill.is-gpu .device-dot {{
+  background: #22C55E;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
+}}
+
+.device-pill.is-cpu {{
+  background: {COLOR_PANEL};
+  border: 1px solid {COLOR_BORDER};
+  color: #9CA3AF;
+}}
+
+.device-pill.is-cpu .device-dot {{ background: #6B7280; }}
+
+/* ------------------------------------------------------- Two-column grid */
+.gradio-container .studio-grid {{
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-start !important;
+  gap: 16px !important;
+  width: 100% !important;
+  background: transparent !important;
+  border: none !important;
   box-shadow: none !important;
-  padding: 12px !important;
-  overflow: hidden;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+}}
+
+.gradio-container .studio-grid > .form {{
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-start !important;
+  gap: 16px !important;
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+}}
+
+.gradio-container .surface-card {{
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 11px !important;
+  background: {COLOR_PANEL} !important;
+  border: 1px solid {COLOR_BORDER} !important;
+  border-radius: 16px !important;
+  padding: 15px !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22) !important;
+  box-sizing: border-box !important;
+}}
+
+.gradio-container .surface-card > .form {{
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 11px !important;
+  width: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+}}
+
+/* ------------------------------------------------------------- Card heads */
+.card-head {{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}}
+
+.card-icon {{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: #F87171;
+  background: rgba(220, 38, 38, 0.12);
+  flex: 0 0 auto;
+}}
+
+.card-icon svg {{ display: block; }}
+
+.card-title {{
+  color: #F3F4F6;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}}
+
+/* ------------------------------------------------------- Source Track UI */
+.gradio-container .upload-box {{
+  position: relative !important;
+  background: #141518 !important;
+  border: 1px dashed #34363F !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }}
 
 .gradio-container .upload-box:hover {{
   border-color: {COLOR_ACCENT} !important;
+  background: #16171B !important;
 }}
 
 .gradio-container .upload-box > label {{
-  background: #111214 !important;
+  display: none !important;
+}}
+
+.gradio-container .upload-box .upload-container {{
+  min-height: 106px !important;
+  height: 106px !important;
+  padding: 10px !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 5px !important;
+  color: #E5E7EB !important;
+}}
+
+.gradio-container .upload-box .upload-container span {{
+  font-size: 0.8rem !important;
+  line-height: 1.35 !important;
+  color: #D1D5DB !important;
+}}
+
+.gradio-container .upload-box .upload-container svg {{
   color: #9CA3AF !important;
-  border-radius: 6px !important;
-  padding: 3px 8px !important;
-  font-size: 0.78rem !important;
+  width: 22px !important;
+  height: 22px !important;
+}}
+
+/* Compact uploaded-file row inside the dashed zone (Gradio 6 preview table) */
+.gradio-container .upload-box .file-preview-holder {{
+  background: transparent !important;
+  padding: 0 36px 0 12px !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  max-height: none !important;
+}}
+
+.gradio-container .upload-box table.file-preview,
+.gradio-container .upload-box table.file-preview tbody {{
+  display: block !important;
+  width: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}}
+
+.gradio-container .upload-box tr.file {{
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  width: 100% !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}}
+
+.gradio-container .upload-box tr.file td {{
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  height: auto !important;
+}}
+
+.gradio-container .upload-box td.filename {{
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  color: #E5E7EB !important;
+  font-size: 0.82rem !important;
   font-weight: 600 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
 }}
 
-.gradio-container textarea,
-.gradio-container input[type="text"],
-.gradio-container input[type="number"] {{
-  background: #15161A !important;
+.gradio-container .upload-box td.filename .stem {{
   color: #F3F4F6 !important;
-  border-color: #2A2C33 !important;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+  font-weight: 600 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
 }}
 
-/* Low | High compact segmented selector */
+.gradio-container .upload-box td.filename .ext {{
+  color: #9CA3AF !important;
+  margin-left: 2px !important;
+  flex: 0 0 auto !important;
+}}
+
+.gradio-container .upload-box td.download {{
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}}
+
+.gradio-container .upload-box a.download-link {{
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  background: rgba(220, 38, 38, 0.10) !important;
+  border: 1px solid rgba(220, 38, 38, 0.28) !important;
+  color: #FCA5A5 !important;
+  font-size: 0.68rem !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  text-decoration: none !important;
+}}
+
+.gradio-container .upload-box a.download-link:hover {{
+  background: rgba(220, 38, 38, 0.18) !important;
+  color: #FEE2E2 !important;
+}}
+
+/* Clear (X) button parked at the right edge of the uploaded-file row */
+.gradio-container .upload-box .icon-button-wrapper.top-panel {{
+  position: absolute !important;
+  top: 50% !important;
+  right: 7px !important;
+  left: auto !important;
+  transform: translateY(-50%) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  z-index: 4 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}}
+
+.gradio-container .upload-box .icon-button-wrapper .icon-button {{
+  width: 24px !important;
+  height: 24px !important;
+  padding: 4px !important;
+  margin: 0 !important;
+  border-radius: 7px !important;
+  border: 1px solid {COLOR_BORDER} !important;
+  background: #1E2025 !important;
+  color: #9CA3AF !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  box-shadow: none !important;
+}}
+
+.gradio-container .upload-box .icon-button-wrapper .icon-button:hover {{
+  color: #F87171 !important;
+  border-color: rgba(220, 38, 38, 0.5) !important;
+  background: rgba(220, 38, 38, 0.12) !important;
+}}
+
+.gradio-container .upload-box .icon-button-wrapper .icon-button svg {{
+  width: 14px !important;
+  height: 14px !important;
+}}
+
+/* Low | High full-width segmented selector */
 .gradio-container .mode-radio {{
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   padding: 0 !important;
+  margin: 0 !important;
   min-width: 0 !important;
+  width: 100% !important;
 }}
 
 .gradio-container .mode-radio .wrap:not([data-testid="status-tracker"]) {{
-  display: inline-flex !important;
+  display: flex !important;
   gap: 4px !important;
-  width: auto !important;
-  background: #111214 !important;
-  border: 1px solid #2A2C33 !important;
-  border-radius: 999px !important;
-  padding: 4px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  background: #141518 !important;
+  border: 1px solid {COLOR_BORDER} !important;
+  border-radius: 11px !important;
+  padding: 3px !important;
 }}
 
 .gradio-container .mode-radio .wrap:not([data-testid="status-tracker"]) label {{
-  border-radius: 999px !important;
-  padding: 5px 18px !important;
+  flex: 1 1 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 8px !important;
+  padding: 7px 10px !important;
   margin: 0 !important;
   color: #9CA3AF !important;
   background: transparent !important;
   box-shadow: none !important;
   font-weight: 700 !important;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  font-size: 0.86rem !important;
+  cursor: pointer !important;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+}}
+
+.gradio-container .mode-radio .wrap:not([data-testid="status-tracker"]) label:hover {{
+  color: #E5E7EB !important;
 }}
 
 .gradio-container .mode-radio .wrap label.selected,
 .gradio-container .mode-radio .wrap label:has(input:checked) {{
   background: {COLOR_ACCENT} !important;
   color: #FFFFFF !important;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.28) !important;
 }}
 
-.gradio-container .mode-radio input[type="radio"] {{
-  accent-color: {COLOR_ACCENT} !important;
-  background-color: {COLOR_BG} !important;
-  border-color: #4B5563 !important;
-  background-image: none !important;
+.gradio-container .mode-radio .wrap label input[type="radio"] {{
+  display: none !important;
 }}
 
-.gradio-container .mode-radio input[type="radio"]:checked {{
-  background-color: {COLOR_ACCENT} !important;
-  border-color: {COLOR_ACCENT} !important;
-  background-image: var(--radio-circle) !important;
-}}
-
-/* Compact toggle row: Blue ON (#2563EB) / Green OFF (#16A34A) */
+/* Compact inline toggle chips: Blue ON (#2563EB) / Green OFF (#16A34A) */
 .gradio-container .toggle-row {{
-  gap: 10px !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
   align-items: stretch !important;
+  gap: 8px !important;
+  width: 100% !important;
+  margin: 0 !important;
 }}
 
 .gradio-container .toggle-row > .form {{
-  gap: 10px !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  width: 100% !important;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
+  padding: 0 !important;
   border-radius: 0 !important;
   overflow: visible !important;
 }}
 
-.gradio-container .toggle-row > .form > .gpu-toggle,
-.gradio-container .toggle-row > .form > .stem-toggle,
-.gradio-container .gpu-toggle,
-.gradio-container .stem-toggle {{
-  background: #15161A !important;
-  border: 1px solid #2A2C33 !important;
-  border-radius: 14px !important;
-  padding: 9px 12px !important;
+.gradio-container .toggle-row .gpu-toggle,
+.gradio-container .toggle-row .stem-toggle {{
+  flex: 1 1 0 !important;
   min-width: 0 !important;
+  width: 0 !important;
+  background: #141518 !important;
+  border: 1px solid {COLOR_BORDER} !important;
+  border-radius: 10px !important;
+  padding: 7px 9px !important;
+  margin: 0 !important;
+  min-height: 0 !important;
   box-shadow: none !important;
+  display: flex !important;
+  align-items: center !important;
+  overflow: hidden !important;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}}
+
+.gradio-container .toggle-row .gpu-toggle:has(input:checked),
+.gradio-container .toggle-row .stem-toggle:has(input:checked) {{
+  border-color: rgba(37, 99, 235, 0.5) !important;
+  background: rgba(37, 99, 235, 0.09) !important;
+}}
+
+.gradio-container .toggle-row .gpu-toggle:not(:has(input:checked)),
+.gradio-container .toggle-row .stem-toggle:not(:has(input:checked)) {{
+  border-color: rgba(22, 163, 74, 0.38) !important;
+  background: rgba(22, 163, 74, 0.06) !important;
 }}
 
 .gradio-container .gpu-toggle label,
 .gradio-container .stem-toggle label {{
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
   color: #E5E7EB !important;
   font-weight: 600 !important;
+  font-size: 0.78rem !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  cursor: pointer !important;
+}}
+
+.gradio-container .gpu-toggle label::after,
+.gradio-container .stem-toggle label::after {{
+  content: "OFF";
+  margin-left: auto;
+  padding-left: 2px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #4ADE80;
+  flex: 0 0 auto;
+}}
+
+.gradio-container .gpu-toggle label:has(input:checked)::after,
+.gradio-container .stem-toggle label:has(input:checked)::after {{
+  content: "ON";
+  color: #93C5FD;
 }}
 
 .gradio-container .gpu-toggle .info-text {{
-  color: #9CA3AF !important;
-  font-size: 0.76rem !important;
-  margin-top: 4px !important;
+  display: none !important;
 }}
 
 .gradio-container .gpu-toggle input[type="checkbox"],
 .gradio-container .stem-toggle input[type="checkbox"] {{
+  width: 15px !important;
+  height: 15px !important;
+  min-width: 15px !important;
+  margin: 0 !important;
+  border-radius: 4px !important;
+  flex: 0 0 auto !important;
   accent-color: {COLOR_TOGGLE_OFF} !important;
   background-color: {COLOR_TOGGLE_OFF} !important;
   border-color: {COLOR_TOGGLE_OFF} !important;
+  box-shadow: none !important;
 }}
 
 .gradio-container .gpu-toggle input[type="checkbox"]:checked,
@@ -873,102 +1247,257 @@ footer,
   border-color: {COLOR_TOGGLE_ON} !important;
 }}
 
-/* Deep red primary action */
-.gradio-container button.primary,
+/* Bold deep-red Start Processing button */
+.gradio-container button.primary.start-btn,
 .gradio-container button.start-btn,
 .gradio-container .start-btn button {{
-  width: 100%;
+  width: 100% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
   background: {COLOR_ACCENT} !important;
   border: 1px solid #B91C1C !important;
   color: #FFFFFF !important;
   font-weight: 800 !important;
-  font-size: 1rem !important;
+  font-size: 0.94rem !important;
   letter-spacing: 0.01em !important;
-  border-radius: 14px !important;
-  padding: 12px 18px !important;
-  box-shadow: 0 8px 22px rgba(220, 38, 38, 0.22) !important;
-  transition: background 0.15s ease, transform 0.15s ease !important;
+  border-radius: 11px !important;
+  padding: 10px 16px !important;
+  min-height: 42px !important;
+  margin: 0 !important;
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.22) !important;
+  transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease !important;
 }}
 
-.gradio-container button.primary:hover,
+.gradio-container button.primary.start-btn::before,
+.gradio-container button.start-btn::before {{
+  content: "";
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 14.5v-9l7 4.5-7 4.5Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 14.5v-9l7 4.5-7 4.5Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}}
+
+.gradio-container button.primary.start-btn:hover,
 .gradio-container button.start-btn:hover,
 .gradio-container .start-btn button:hover {{
   background: #B91C1C !important;
   border-color: #991B1B !important;
   transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(220, 38, 38, 0.3) !important;
 }}
 
+/* Slim red progress bar + quiet status line */
 .status-card {{
-  background: {COLOR_PANEL};
-  border: 1px solid #2A2C33;
-  border-radius: 16px;
-  padding: 14px 16px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
 }}
 
-.status-line {{
+.status-card .progress-row {{
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 10px;
-  color: #E5E7EB;
-  font-weight: 600;
 }}
 
-.status-dot {{
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  display: inline-block;
-}}
-
-.status-message {{ flex: 1; }}
-.status-percent {{ color: #F87171; font-variant-numeric: tabular-nums; }}
-
-.progress-track {{
-  height: 8px;
+.status-card .progress-track {{
+  flex: 1 1 auto;
+  height: 6px;
   border-radius: 999px;
-  background: #0C0D0F;
+  background: #26272E;
   overflow: hidden;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
 }}
 
-.progress-fill {{
+.status-card .progress-fill {{
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #991B1B 0%, {COLOR_ACCENT} 55%, #EF4444 100%);
-  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  background: linear-gradient(90deg, #B91C1C 0%, {COLOR_ACCENT} 55%, #EF4444 100%);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}}
+
+.status-card .status-percent {{
+  color: #9CA3AF;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 32px;
+  text-align: right;
+}}
+
+.status-card .status-meta {{
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  color: #9CA3AF;
+  font-size: 0.76rem;
+  line-height: 1.35;
+}}
+
+.status-dot {{
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: 0 0 auto;
+}}
+
+.status-message {{
+  flex: 1 1 auto;
+  min-width: 0;
+}}
+
+/* Collapsed Details & Log accordion */
+.gradio-container .details-accordion {{
+  background: #141518 !important;
+  border: 1px solid {COLOR_BORDER} !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+  margin-top: 0 !important;
+}}
+
+.gradio-container .details-accordion > button,
+.gradio-container .details-accordion .label-wrap {{
+  padding: 8px 11px !important;
+  min-height: 0 !important;
+  color: #D1D5DB !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+}}
+
+/* Closed accordion chevron points right (▶); Gradio rotates ▼ the wrong way. */
+.gradio-container .details-accordion .label-wrap:not(.open) .icon {{
+  transform: rotate(-90deg) !important;
+}}
+
+.gradio-container .details-accordion .content {{
+  padding: 0 10px 10px !important;
+  border: none !important;
+  background: transparent !important;
 }}
 
 .gradio-container .log-box {{
-  background: {COLOR_PANEL} !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
 }}
 
 .gradio-container .log-box textarea {{
-  background: #111214 !important;
-  color: #D1D5DB !important;
-  border: 1px solid #2A2C33 !important;
-  border-radius: 12px !important;
+  background: #0F1012 !important;
+  color: #A7ADB7 !important;
+  border: 1px solid #26272E !important;
+  border-radius: 8px !important;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
-  font-size: 0.82rem !important;
-  line-height: 1.5 !important;
+  font-size: 0.72rem !important;
+  line-height: 1.45 !important;
+  padding: 8px 10px !important;
+  min-height: 110px !important;
 }}
 
-/* Preview + Download cards for _vocals.wav / _guitar.wav */
-.stem-grid {{ gap: 14px !important; }}
+/* ------------------------------------------------------- Output Stems UI */
+.gradio-container .output-card {{
+  position: relative;
+}}
+
+.gradio-container .empty-wrap {{
+  flex: 1 1 auto !important;
+  display: flex !important;
+  width: 100% !important;
+}}
+
+.gradio-container .empty-wrap .html-container,
+.gradio-container .empty-wrap .prose {{
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  flex: 1 1 auto !important;
+}}
+
+.empty-outputs {{
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 389px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 7px;
+  padding: 24px 14px;
+  box-sizing: border-box;
+}}
+
+.empty-wave {{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+  opacity: 0.9;
+}}
+
+.empty-wave svg {{ display: block; }}
+
+.empty-title {{
+  color: #E5E7EB;
+  font-weight: 700;
+  font-size: 0.92rem;
+  line-height: 1.35;
+}}
+
+.empty-sub {{
+  color: #6B7280;
+  font-size: 0.77rem;
+  line-height: 1.4;
+  max-width: 320px;
+}}
+
+.gradio-container .outputs-area {{
+  flex: 1 1 auto !important;
+  gap: 10px !important;
+  width: 100% !important;
+  animation: stemReveal 0.32s ease both;
+}}
+
+@keyframes stemReveal {{
+  from {{ opacity: 0; transform: translateY(6px); }}
+  to {{ opacity: 1; transform: translateY(0); }}
+}}
+
+.gradio-container .stem-list {{
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  width: 100% !important;
+}}
 
 .gradio-container .stem-card {{
-  background: {COLOR_PANEL} !important;
-  border: 1px solid #2A2C33 !important;
-  border-radius: 18px !important;
-  padding: 14px !important;
-  gap: 10px !important;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18) !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  background: #141518 !important;
+  border: 1px solid #26272E !important;
+  border-radius: 12px !important;
+  padding: 10px 12px !important;
+  gap: 8px !important;
+  box-shadow: none !important;
 }}
 
-.gradio-container .stem-card .block {{
-  background: #15161A !important;
-  border-color: #24262C !important;
-  box-shadow: none !important;
+.gradio-container .stem-card > .form {{
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  width: 100% !important;
 }}
 
 .stem-card-title {{
@@ -978,45 +1507,192 @@ footer,
   gap: 8px;
   color: #F3F4F6;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.86rem;
 }}
 
 .stem-file {{
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.76rem;
+  font-size: 0.66rem;
   font-weight: 600;
   color: #FCA5A5;
   background: rgba(220, 38, 38, 0.12);
   border: 1px solid rgba(220, 38, 38, 0.25);
   border-radius: 999px;
-  padding: 2px 8px;
+  padding: 1px 7px;
 }}
 
-.settings-line {{ color: #9CA3AF !important; font-size: 0.82rem; }}
-
-.gradio-container .settings-line p,
-.gradio-container .settings-line .md,
-.gradio-container .settings-line span {{
-  color: #9CA3AF !important;
+.gradio-container .stem-audio {{
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
   margin: 0 !important;
+  min-height: 0 !important;
+  width: 100% !important;
 }}
 
-.gradio-container .settings-line strong {{ color: #E5E7EB !important; }}
+.gradio-container .stem-audio .audio-container,
+.gradio-container .stem-audio .component-wrap {{
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+}}
 
-.gradio-container .settings-line code {{
-  background: #1A1B1F !important;
-  color: #9CA3AF !important;
-  border: 1px solid #2A2C33 !important;
-  border-radius: 6px !important;
-  padding: 1px 6px !important;
+.gradio-container .stem-download,
+.gradio-container .stem-download button {{
+  width: 100% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: #1E2025 !important;
+  border: 1px solid #30323A !important;
+  color: #E5E7EB !important;
+  font-weight: 600 !important;
   font-size: 0.76rem !important;
+  border-radius: 9px !important;
+  padding: 7px 10px !important;
+  min-height: 34px !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }}
 
+.gradio-container .stem-download:hover,
+.gradio-container .stem-download button:hover {{
+  background: rgba(220, 38, 38, 0.10) !important;
+  border-color: rgba(220, 38, 38, 0.55) !important;
+  color: #FCA5A5 !important;
+}}
+
+/* Quiet single-line footer */
 .footer-note {{
   text-align: center;
   color: #6B7280;
-  font-size: 0.8rem;
-  padding-top: 8px;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  padding: 11px 0 2px;
+  margin-top: 12px;
+  border-top: 1px solid #1E1F24;
+}}
+
+/* Never let custom display rules keep hidden Gradio components visible. */
+.hidden,
+.hide {{
+  display: none !important;
+}}
+
+/* ----------------------------------------------------------- Responsive
+   NOTE: no .gradio-container prefix inside @media — Gradio 6 scopes plain
+   selectors under the app container automatically, while a prefixed
+   selector would become an unmatchable nested descendant. */
+@media (max-width: 860px) {{
+  .hero {{
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }}
+
+  .brand-logo {{
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }}
+
+  .hero-title {{
+    font-size: 1.15rem;
+  }}
+
+  .device-pill {{
+    font-size: 0.68rem;
+    padding: 4px 9px;
+  }}
+
+  .studio-grid,
+  .studio-grid > .form {{
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+  }}
+
+  .surface-card {{
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    padding: 12px !important;
+    gap: 10px !important;
+    border-radius: 14px !important;
+  }}
+
+  .surface-card > .form {{
+    gap: 10px !important;
+  }}
+
+  .upload-box .upload-container {{
+    min-height: 96px !important;
+    height: 96px !important;
+  }}
+
+  .empty-outputs {{
+    min-height: 176px;
+    padding: 16px 8px;
+  }}
+
+  .toggle-row,
+  .toggle-row > .form {{
+    gap: 6px !important;
+  }}
+
+  .toggle-row .gpu-toggle,
+  .toggle-row .stem-toggle {{
+    padding: 7px 7px !important;
+  }}
+
+  .gpu-toggle label,
+  .stem-toggle label {{
+    font-size: 0.74rem !important;
+    gap: 5px !important;
+  }}
+
+  .footer-note {{
+    margin-top: 10px;
+    padding-top: 9px;
+  }}
+}}
+
+@media (max-width: 380px) {{
+  .surface-card {{
+    padding: 10px !important;
+  }}
+
+  .toggle-row,
+  .toggle-row > .form {{
+    gap: 5px !important;
+  }}
+
+  .toggle-row .gpu-toggle,
+  .toggle-row .stem-toggle {{
+    padding: 6px 4px !important;
+  }}
+
+  .gpu-toggle label,
+  .stem-toggle label {{
+    font-size: 0.68rem !important;
+    gap: 3px !important;
+  }}
+
+  .gpu-toggle label::after,
+  .stem-toggle label::after {{
+    font-size: 0.52rem;
+    padding-left: 1px;
+  }}
+
+  .gpu-toggle input[type="checkbox"],
+  .stem-toggle input[type="checkbox"] {{
+    width: 12px !important;
+    height: 12px !important;
+    min-width: 12px !important;
+  }}
 }}
 """
 
@@ -1044,22 +1720,21 @@ def render_device_pill(device: DeviceInfo, gpu_enabled: bool = True) -> str:
 
 
 def render_header(device: DeviceInfo, gpu_enabled: bool = True) -> str:
-    """Clean header: StemStudio AI logo + title + compact device pill."""
+    """Compact studio header: logo + title on the left, device pill on the right."""
     logo_uri = _logo_data_uri()
     if logo_uri:
         logo = (
             f'<img class="brand-logo" src="{logo_uri}" '
-            'alt="StemStudio AI logo" width="46" height="46" />'
+            'alt="StemStudio AI logo" width="32" height="32" />'
         )
     else:
         logo = '<span class="brand-logo brand-logo-fallback" aria-hidden="true">SS</span>'
     return (
         '<div class="hero">'
         '<div class="brand-row">'
+        '<div class="brand-left">'
         f"{logo}"
-        '<div class="brand-copy">'
         '<div class="hero-title">StemStudio AI</div>'
-        '<div class="hero-sub">AI vocal &amp; guitar stem separator · Low / High</div>'
         "</div>"
         f"{render_device_pill(device, gpu_enabled)}"
         "</div>"
@@ -1067,23 +1742,86 @@ def render_header(device: DeviceInfo, gpu_enabled: bool = True) -> str:
     )
 
 
+def render_card_head(title: str, kind: str = "source") -> str:
+    """Small card header: icon tile + title (Source Track / Output Stems)."""
+    if kind == "output":
+        icon = (
+            '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" '
+            'stroke="currentColor" stroke-width="2" stroke-linecap="round">'
+            '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg>'
+        )
+    else:
+        icon = (
+            '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" '
+            'stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+            'stroke-linejoin="round">'
+            '<path d="M12 16V4m0 0L8 8m4-4l4 4"/>'
+            '<path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>'
+        )
+    return (
+        '<div class="card-head">'
+        f'<span class="card-icon" aria-hidden="true">{icon}</span>'
+        f'<span class="card-title">{html.escape(title)}</span>'
+        "</div>"
+    )
+
+
+def render_empty_outputs() -> str:
+    """Calm empty state shown before real stem WAV files exist."""
+    bars = [
+        (4, 20, 12, "#7F1D1D"),
+        (12, 14, 24, "#991B1B"),
+        (20, 7, 38, "#B91C1C"),
+        (28, 2, 48, "#DC2626"),
+        (36, 10, 32, "#B91C1C"),
+        (44, 16, 20, "#991B1B"),
+        (52, 21, 10, "#7F1D1D"),
+    ]
+    rects = "".join(
+        f'<rect x="{x}" y="{y}" width="4" height="{h}" rx="2" fill="{color}"/>'
+        for x, y, h, color in bars
+    )
+    return (
+        '<div class="empty-outputs">'
+        '<div class="empty-wave" aria-hidden="true">'
+        '<svg width="60" height="52" viewBox="0 0 60 52" fill="none" '
+        f'xmlns="http://www.w3.org/2000/svg">{rects}</svg>'
+        "</div>"
+        '<div class="empty-title">No stems yet — Upload a file to begin.</div>'
+        '<div class="empty-sub">Processed audio stems will appear here for playback and download.</div>'
+        "</div>"
+    )
+
+
+def render_stem_title(title: str, filename: str) -> str:
+    return (
+        '<div class="stem-card-title">'
+        f"<span>{html.escape(title)}</span>"
+        f'<span class="stem-file">{html.escape(filename)}</span>'
+        "</div>"
+    )
+
+
 def render_status(state: str, percent: int, message: str) -> str:
+    """Slim red progress bar with a quiet status line."""
     percent = max(0, min(100, int(percent)))
     dot = {
         "done": "#22C55E",
         "error": COLOR_ACCENT,
         "running": COLOR_ACCENT,
-        "idle": "#9CA3AF",
+        "idle": "#6B7280",
     }.get(state, COLOR_ACCENT)
     return (
         '<div class="status-card">'
-        '<div class="status-line">'
-        f'<span class="status-dot" style="background:{dot}"></span>'
-        f'<span class="status-message">{html.escape(message)}</span>'
-        f'<span class="status-percent">{percent}%</span>'
-        "</div>"
+        '<div class="progress-row">'
         '<div class="progress-track">'
         f'<div class="progress-fill" style="width:{percent}%"></div>'
+        "</div>"
+        f'<span class="status-percent">{percent}%</span>'
+        "</div>"
+        '<div class="status-meta">'
+        f'<span class="status-dot" style="background:{dot}"></span>'
+        f'<span class="status-message">{html.escape(message)}</span>'
         "</div>"
         "</div>"
     )
@@ -1091,7 +1829,7 @@ def render_status(state: str, percent: int, message: str) -> str:
 
 def render_footer(storage: StorageInfo) -> str:
     if storage.using_drive:
-        text = "Models &amp; settings saved in Google Drive · Audio is temporary"
+        text = "Drive: models &amp; settings · Audio is temporary"
     else:
         text = "Temporary cloud session · Audio clears on restart"
     return f'<div class="footer-note">{text}</div>'
@@ -1132,7 +1870,7 @@ def process_audio(
     vocals_enabled: bool = True,
     guitar_enabled: bool = True,
 ) -> Iterator[tuple[Any, ...]]:
-    """Yield live status/log/audio updates while running separate_stems.py."""
+    """Yield live status/log updates and reveal stems only when real WAVs exist."""
     mode = normalize_mode(mode)
     gpu_enabled = bool(gpu_enabled)
     vocals_enabled = bool(vocals_enabled)
@@ -1150,29 +1888,65 @@ def process_audio(
     current_device = device
     device_html_value = render_header(current_device, gpu_enabled)
     log_lines: list[str] = []
+    ui_state: dict[str, Any] = {
+        "empty_visible": True,
+        "outputs_visible": False,
+        "vocals_visible": False,
+        "guitar_visible": False,
+        "vocals_audio": None,
+        "guitar_audio": None,
+        "vocals_download": None,
+        "guitar_download": None,
+    }
 
-    def _emit(
-        state: str,
-        percent: int,
-        message: str,
-        vocals: Path | None = None,
-        guitar: Path | None = None,
-    ) -> tuple[Any, ...]:
-        vocals_text = str(vocals) if vocals is not None and vocals_enabled else None
-        guitar_text = str(guitar) if guitar is not None and guitar_enabled else None
+    def _reset_outputs() -> None:
+        ui_state.update(
+            empty_visible=True,
+            outputs_visible=False,
+            vocals_visible=False,
+            guitar_visible=False,
+            vocals_audio=None,
+            guitar_audio=None,
+            vocals_download=None,
+            guitar_download=None,
+        )
+
+    def _reveal_outputs(vocals: Path | None, guitar: Path | None) -> None:
+        v_path = str(vocals) if vocals is not None and vocals_enabled else None
+        g_path = str(guitar) if guitar is not None and guitar_enabled else None
+        show_v = v_path is not None
+        show_g = g_path is not None
+        ui_state.update(
+            empty_visible=not (show_v or show_g),
+            outputs_visible=show_v or show_g,
+            vocals_visible=show_v,
+            guitar_visible=show_g,
+            vocals_audio=v_path,
+            guitar_audio=g_path,
+            vocals_download=v_path,
+            guitar_download=g_path,
+        )
+
+    def _emit(state: str, percent: int, message: str) -> tuple[Any, ...]:
         return (
             render_status(state, percent, message),
             "\n".join(log_lines),
-            vocals_text,
-            vocals_text,
-            guitar_text,
-            guitar_text,
+            _ui_update(visible=ui_state["empty_visible"]),
+            _ui_update(visible=ui_state["outputs_visible"]),
+            _ui_update(visible=ui_state["vocals_visible"]),
+            _ui_update(visible=ui_state["guitar_visible"]),
+            ui_state["vocals_audio"],
+            _ui_update(value=ui_state["vocals_download"]),
+            ui_state["guitar_audio"],
+            _ui_update(value=ui_state["guitar_download"]),
             device_html_value,
         )
 
     def _fail(message: str) -> Iterator[tuple[Any, ...]]:
         _append_log(log_lines, f"ERROR: {message}")
         yield _emit("error", 0, message)
+
+    _reset_outputs()
 
     if not (vocals_enabled or guitar_enabled):
         yield from _fail("Select at least one stem: Vocals or Guitar.")
@@ -1341,13 +2115,14 @@ def process_audio(
     if elapsed is not None:
         _append_log(log_lines, f"Finished in {elapsed} s")
     _append_log(log_lines, "Audio previews and downloads are ready.")
-    yield _emit(
-        "done",
-        100,
-        "Processing complete — vocals and guitar stems are ready.",
-        vocals_path if vocals_enabled else None,
-        guitar_path if guitar_enabled else None,
-    )
+    if vocals_enabled and guitar_enabled:
+        done_message = "Processing complete — vocals and guitar stems are ready."
+    elif vocals_enabled:
+        done_message = "Processing complete — vocals stem is ready."
+    else:
+        done_message = "Processing complete — guitar stem is ready."
+    _reveal_outputs(vocals_path, guitar_path)
+    yield _emit("done", 100, done_message)
 
 
 # ---------------------------------------------------------------------------
@@ -1368,13 +2143,24 @@ def _launch_supports_css(demo: Any) -> bool:
 
 
 def _audio_preview_kwargs(gr: Any) -> dict[str, Any]:
-    """Download button API differs between Gradio 5 and Gradio 6."""
+    """Keep the preview player compact; the stem card provides its own Download button."""
     params = inspect.signature(gr.Audio.__init__).parameters
+    kwargs: dict[str, Any] = {}
     if "buttons" in params:
-        return {"buttons": ["download"]}
-    if "show_download_button" in params:
-        return {"show_download_button": True}
-    return {}
+        kwargs["buttons"] = []
+    elif "show_download_button" in params:
+        kwargs["show_download_button"] = False
+    if "waveform_options" in params and hasattr(gr, "WaveformOptions"):
+        try:
+            kwargs["waveform_options"] = gr.WaveformOptions(
+                waveform_color="#7F1D1D",
+                waveform_progress_color="#DC2626",
+                skip_length=5,
+                trim_region_color="#DC2626",
+            )
+        except Exception:
+            pass
+    return kwargs
 
 
 def build_demo() -> Any:
@@ -1400,15 +2186,6 @@ def build_demo() -> Any:
         initial_log_lines(storage, device, initial_gpu, worker_python, worker_ok, worker_label)
     )
 
-    def settings_line(mode: str, gpu: bool, vocals: bool, guitar: bool) -> str:
-        stems = " + ".join(
-            name for name, enabled in (("Vocals", vocals), ("Guitar", guitar)) if enabled
-        ) or "None"
-        return (
-            f"Auto-saved · **{normalize_mode(mode)}** · GPU {'ON' if gpu else 'OFF'} · "
-            f"Stems: {stems} · `{storage.settings_path}`"
-        )
-
     def persist_settings(
         mode: str, gpu: bool, vocals: bool, guitar: bool
     ) -> dict[str, Any]:
@@ -1420,40 +2197,16 @@ def build_demo() -> Any:
             guitar=bool(guitar),
         )
 
-    def on_mode_change(mode: str, gpu: bool, vocals: bool, guitar: bool) -> str:
-        payload = persist_settings(mode, gpu, vocals, guitar)
-        return settings_line(
-            payload["mode"],
-            payload["gpu_acceleration"],
-            payload["vocals"],
-            payload["guitar"],
-        )
+    def on_mode_change(mode: str, gpu: bool, vocals: bool, guitar: bool) -> None:
+        persist_settings(mode, gpu, vocals, guitar)
 
-    def on_gpu_change(
-        gpu: bool, mode: str, vocals: bool, guitar: bool
-    ) -> tuple[str, str]:
-        payload = persist_settings(mode, gpu, vocals, guitar)
+    def on_gpu_change(gpu: bool, mode: str, vocals: bool, guitar: bool) -> str:
+        persist_settings(mode, gpu, vocals, guitar)
         info = detect_device()
-        return (
-            render_header(info, bool(gpu)),
-            settings_line(
-                payload["mode"],
-                payload["gpu_acceleration"],
-                payload["vocals"],
-                payload["guitar"],
-            ),
-        )
+        return render_header(info, bool(gpu))
 
-    def on_stems_change(
-        vocals: bool, guitar: bool, mode: str, gpu: bool
-    ) -> str:
-        payload = persist_settings(mode, gpu, vocals, guitar)
-        return settings_line(
-            payload["mode"],
-            payload["gpu_acceleration"],
-            payload["vocals"],
-            payload["guitar"],
-        )
+    def on_stems_change(vocals: bool, guitar: bool, mode: str, gpu: bool) -> None:
+        persist_settings(mode, gpu, vocals, guitar)
 
     blocks_kwargs: dict[str, Any] = {"title": "StemStudio AI"}
     if not _launch_supports_css(gr.Blocks):
@@ -1462,109 +2215,130 @@ def build_demo() -> Any:
         header_html = gr.HTML(
             render_header(device, initial_gpu), elem_classes=["hero-wrap"]
         )
-        file_input = gr.File(
-            label="Source Track (.mp4 .mkv .mov .wav .mp3 .flac .m4a)",
-            file_types=list(ALLOWED_EXTENSIONS),
-            type="filepath",
-            elem_classes=["upload-box"],
-        )
-        mode_input = gr.Radio(
-            choices=list(MODES),
-            value=initial_mode,
-            label="Separation Quality",
-            elem_classes=["mode-radio"],
-        )
-        with gr.Row(elem_classes=["toggle-row"]):
-            gpu_input = gr.Checkbox(
-                label="GPU Acceleration",
-                value=initial_gpu,
-                info="Uses CUDA GPU when available; automatically falls back to CPU Mode.",
-                elem_classes=["gpu-toggle"],
-            )
-            vocals_input = gr.Checkbox(
-                label="Vocals",
-                value=initial_vocals,
-                elem_classes=["stem-toggle"],
-            )
-            guitar_input = gr.Checkbox(
-                label="Guitar",
-                value=initial_guitar,
-                elem_classes=["stem-toggle"],
-            )
-        settings_md = gr.Markdown(
-            settings_line(initial_mode, initial_gpu, initial_vocals, initial_guitar),
-            elem_classes=["settings-line"],
-        )
-        start_btn = gr.Button(
-            "Start Processing", variant="primary", elem_classes=["start-btn"]
-        )
-        status_html = gr.HTML(
-            render_status("idle", 0, "Ready — upload a track to begin."),
-            elem_classes=["status-wrap"],
-        )
-        with gr.Row(elem_classes=["stem-grid"]):
-            with gr.Column(elem_classes=["stem-card"]):
+        with gr.Row(elem_classes=["studio-grid"]):
+            # Left column: Source Track + controls + collapsed Details & Log
+            with gr.Column(elem_classes=["surface-card", "source-card"]):
                 gr.HTML(
-                    '<div class="stem-card-title"><span>Vocals</span>'
-                    '<span class="stem-file">_vocals.wav</span></div>'
+                    render_card_head("Source Track", "source"),
+                    elem_classes=["card-head-wrap"],
                 )
-                vocals_audio = gr.Audio(
-                    label="Vocals Preview",
+                file_input = gr.File(
+                    file_types=list(ALLOWED_EXTENSIONS),
                     type="filepath",
-                    interactive=False,
-                    elem_classes=["stem-audio"],
-                    **_audio_preview_kwargs(gr),
+                    show_label=False,
+                    elem_classes=["upload-box"],
                 )
-                vocals_file = gr.File(
-                    label="Download _vocals.wav",
-                    interactive=False,
-                    elem_classes=["stem-download"],
+                mode_input = gr.Radio(
+                    choices=list(MODES),
+                    value=initial_mode,
+                    show_label=False,
+                    elem_classes=["mode-radio"],
                 )
-            with gr.Column(elem_classes=["stem-card"]):
+                with gr.Row(elem_classes=["toggle-row"]):
+                    gpu_input = gr.Checkbox(
+                        label="GPU",
+                        value=initial_gpu,
+                        elem_classes=["gpu-toggle"],
+                    )
+                    vocals_input = gr.Checkbox(
+                        label="Vocals",
+                        value=initial_vocals,
+                        elem_classes=["stem-toggle"],
+                    )
+                    guitar_input = gr.Checkbox(
+                        label="Guitar",
+                        value=initial_guitar,
+                        elem_classes=["stem-toggle"],
+                    )
+                start_btn = gr.Button(
+                    "Start Processing", variant="primary", elem_classes=["start-btn"]
+                )
+                status_html = gr.HTML(
+                    render_status("idle", 0, "Ready — upload a track to begin."),
+                    elem_classes=["status-wrap"],
+                )
+                with gr.Accordion(
+                    "Details & Log", open=False, elem_classes=["details-accordion"]
+                ):
+                    log_box = gr.Textbox(
+                        value=initial_log,
+                        show_label=False,
+                        lines=8,
+                        interactive=False,
+                        elem_classes=["log-box"],
+                    )
+
+            # Right column: Output Stems — calm empty state until real WAVs exist
+            with gr.Column(elem_classes=["surface-card", "output-card"]):
                 gr.HTML(
-                    '<div class="stem-card-title"><span>Guitar</span>'
-                    '<span class="stem-file">_guitar.wav</span></div>'
+                    render_card_head("Output Stems", "output"),
+                    elem_classes=["card-head-wrap"],
                 )
-                guitar_audio = gr.Audio(
-                    label="Guitar Preview",
-                    type="filepath",
-                    interactive=False,
-                    elem_classes=["stem-audio"],
-                    **_audio_preview_kwargs(gr),
+                empty_state = gr.HTML(
+                    render_empty_outputs(), elem_classes=["empty-wrap"]
                 )
-                guitar_file = gr.File(
-                    label="Download _guitar.wav",
-                    interactive=False,
-                    elem_classes=["stem-download"],
-                )
-        log_box = gr.Textbox(
-            value=initial_log,
-            label="Live Status Log",
-            lines=10,
-            interactive=False,
-            elem_classes=["log-box"],
-        )
+                with gr.Column(visible=False, elem_classes=["outputs-area"]) as outputs_area:
+                    with gr.Column(elem_classes=["stem-list"]):
+                        with gr.Column(
+                            visible=False, elem_classes=["stem-card"]
+                        ) as vocals_card:
+                            gr.HTML(
+                                render_stem_title("Vocals", "_vocals.wav"),
+                                elem_classes=["stem-title-wrap"],
+                            )
+                            vocals_audio = gr.Audio(
+                                type="filepath",
+                                interactive=False,
+                                show_label=False,
+                                container=False,
+                                elem_classes=["stem-audio"],
+                                **_audio_preview_kwargs(gr),
+                            )
+                            vocals_download = gr.DownloadButton(
+                                "Download _vocals.wav",
+                                value=None,
+                                size="sm",
+                                elem_classes=["stem-download"],
+                            )
+                        with gr.Column(
+                            visible=False, elem_classes=["stem-card"]
+                        ) as guitar_card:
+                            gr.HTML(
+                                render_stem_title("Guitar", "_guitar.wav"),
+                                elem_classes=["stem-title-wrap"],
+                            )
+                            guitar_audio = gr.Audio(
+                                type="filepath",
+                                interactive=False,
+                                show_label=False,
+                                container=False,
+                                elem_classes=["stem-audio"],
+                                **_audio_preview_kwargs(gr),
+                            )
+                            guitar_download = gr.DownloadButton(
+                                "Download _guitar.wav",
+                                value=None,
+                                size="sm",
+                                elem_classes=["stem-download"],
+                            )
         gr.HTML(render_footer(storage), elem_classes=["footer-wrap"])
 
         mode_input.change(
             on_mode_change,
             inputs=[mode_input, gpu_input, vocals_input, guitar_input],
-            outputs=[settings_md],
         )
         gpu_input.change(
             on_gpu_change,
             inputs=[gpu_input, mode_input, vocals_input, guitar_input],
-            outputs=[header_html, settings_md],
+            outputs=[header_html],
         )
         vocals_input.change(
             on_stems_change,
             inputs=[vocals_input, guitar_input, mode_input, gpu_input],
-            outputs=[settings_md],
         )
         guitar_input.change(
             on_stems_change,
             inputs=[vocals_input, guitar_input, mode_input, gpu_input],
-            outputs=[settings_md],
         )
         start_btn.click(
             process_audio,
@@ -1572,10 +2346,14 @@ def build_demo() -> Any:
             outputs=[
                 status_html,
                 log_box,
+                empty_state,
+                outputs_area,
+                vocals_card,
+                guitar_card,
                 vocals_audio,
-                vocals_file,
+                vocals_download,
                 guitar_audio,
-                guitar_file,
+                guitar_download,
                 header_html,
             ],
             api_name="separate",
