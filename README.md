@@ -12,7 +12,7 @@ Local AI vocal & guitar stem separator for Windows, macOS, and Linux.
 ![Linux](https://img.shields.io/badge/Linux-x86__64%20%7C%20arm64-FCC624?style=flat-square&logo=linux&logoColor=black)
 ![License](https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square)
 
-[![Download](https://img.shields.io/badge/Download-DC2626?style=for-the-badge&labelColor=B91C1C&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTExIDNoMnYxMC4ybDMuNi0zLjYgMS40IDEuNC02IDYtNi02IDEuNC0xLjRMMTEgMTMuMlYzek01IDE5aDE0djJINXoiLz48L3N2Zz4%3D&logoColor=white)](https://github.com/mrchanchanppth-pixel/AWER/releases/latest)
+[![Download](https://img.shields.io/badge/Download-DC2626?style=for-the-badge&labelColor=B91C1C&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTExIDNoMnYxMC4ybDMuNi0zLjYgMS40IDEuNC02IDYtNi02IDEuNC0xLjRMMTEgMTMuMlYzek01IDE5aDE0djJINXoiLz48L3N2Zz4%3D&logoColor=white)](https://github.com/mrchanchanppth-pixel/AWER/releases/latest) [![Open in Colab](https://img.shields.io/badge/Open%20in%20Colab-F9AB00?style=for-the-badge&logo=googlecolab&logoColor=white)](https://colab.research.google.com/github/mrchanchanppth-pixel/AWER/blob/main/colab/StemStudioAI_Colab.ipynb) [![Open in GitHub Codespaces](https://img.shields.io/badge/Open%20in%20GitHub%20Codespaces-24292F?style=for-the-badge&logo=github&logoColor=white)](https://codespaces.new/mrchanchanppth-pixel/AWER?quickstart=1)
 
 </div>
 
@@ -49,6 +49,9 @@ stemstudio
 ```
 
 *Terminal TUI requires Python 3.10+ and FFmpeg.*
+
+- **Google Colab (free GPU/CPU):** [Open the notebook](https://colab.research.google.com/github/mrchanchanppth-pixel/AWER/blob/main/colab/StemStudioAI_Colab.ipynb) — Cell 1 installs everything, Cell 2 prints the public `gradio.live` link.
+- **GitHub Codespaces (cloud CPU Web UI + Terminal):** [Open in Codespaces](https://codespaces.new/mrchanchanppth-pixel/AWER?quickstart=1) — Web UI auto-opens on port `7860`; `stemstudio` TUI is ready in Terminal.
 
 ## Key Features
 
