@@ -640,14 +640,19 @@ html, body {{
 
 .gradio-container {{
   width: 100% !important;
-  max-width: 1120px !important;
+  max-width: min(1280px, 94vw) !important;
   box-sizing: border-box !important;
   margin: 0 auto !important;
-  padding: 12px 16px 12px !important;
+  padding: 20px 24px !important;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  font-size: 15px !important;
+  line-height: 1.45 !important;
 }}
 
 .gradio-container .main {{
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
   padding: 0 !important;
   background: transparent !important;
 }}
@@ -751,7 +756,7 @@ footer,
 }}
 
 .hero-title {{
-  font-size: 1.32rem;
+  font-size: 1.38rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: #FFFFFF;
@@ -765,8 +770,8 @@ footer,
   align-items: center;
   gap: 7px;
   border-radius: 999px;
-  padding: 5px 11px;
-  font-size: 0.74rem;
+  padding: 5px 12px;
+  font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -804,8 +809,8 @@ footer,
   display: flex !important;
   flex-direction: row !important;
   flex-wrap: nowrap !important;
-  align-items: flex-start !important;
-  gap: 16px !important;
+  align-items: stretch !important;
+  gap: 20px !important;
   width: 100% !important;
   background: transparent !important;
   border: none !important;
@@ -820,8 +825,8 @@ footer,
   display: flex !important;
   flex-direction: row !important;
   flex-wrap: nowrap !important;
-  align-items: flex-start !important;
-  gap: 16px !important;
+  align-items: stretch !important;
+  gap: 20px !important;
   flex: 1 1 auto !important;
   width: 100% !important;
   background: transparent !important;
@@ -837,11 +842,11 @@ footer,
   min-width: 0 !important;
   display: flex !important;
   flex-direction: column !important;
-  gap: 11px !important;
+  gap: 12px !important;
   background: {COLOR_PANEL} !important;
   border: 1px solid {COLOR_BORDER} !important;
   border-radius: 16px !important;
-  padding: 15px !important;
+  padding: 16px !important;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22) !important;
   box-sizing: border-box !important;
 }}
@@ -849,7 +854,7 @@ footer,
 .gradio-container .surface-card > .form {{
   display: flex !important;
   flex-direction: column !important;
-  gap: 11px !important;
+  gap: 12px !important;
   width: 100% !important;
   background: transparent !important;
   border: none !important;
@@ -883,7 +888,7 @@ footer,
 
 .card-title {{
   color: #F3F4F6;
-  font-size: 0.92rem;
+  font-size: 0.98rem;
   font-weight: 700;
   letter-spacing: -0.01em;
 }}
@@ -927,7 +932,7 @@ footer,
 }}
 
 .gradio-container .upload-box .upload-container span {{
-  font-size: 0.8rem !important;
+  font-size: 0.84rem !important;
   line-height: 1.35 !important;
   color: #D1D5DB !important;
 }}
@@ -984,10 +989,11 @@ footer,
 .gradio-container .upload-box td.filename {{
   flex: 1 1 auto !important;
   min-width: 0 !important;
+  max-width: 100% !important;
   display: flex !important;
   align-items: center !important;
   color: #E5E7EB !important;
-  font-size: 0.82rem !important;
+  font-size: 0.86rem !important;
   font-weight: 600 !important;
   overflow: hidden !important;
   white-space: nowrap !important;
@@ -995,16 +1001,21 @@ footer,
 }}
 
 .gradio-container .upload-box td.filename .stem {{
+  display: block !important;
+  min-width: 0 !important;
   color: #F3F4F6 !important;
   font-weight: 600 !important;
   overflow: hidden !important;
+  white-space: nowrap !important;
   text-overflow: ellipsis !important;
 }}
 
 .gradio-container .upload-box td.filename .ext {{
+  display: block !important;
   color: #9CA3AF !important;
   margin-left: 2px !important;
   flex: 0 0 auto !important;
+  white-space: nowrap !important;
 }}
 
 .gradio-container .upload-box td.download {{
@@ -1109,7 +1120,7 @@ footer,
   background: transparent !important;
   box-shadow: none !important;
   font-weight: 700 !important;
-  font-size: 0.86rem !important;
+  font-size: 0.9rem !important;
   cursor: pointer !important;
   transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   min-width: 0 !important;
@@ -1197,7 +1208,7 @@ footer,
   padding: 0 !important;
   color: #E5E7EB !important;
   font-weight: 600 !important;
-  font-size: 0.78rem !important;
+  font-size: 0.82rem !important;
   line-height: 1.2 !important;
   white-space: nowrap !important;
   overflow: hidden !important;
@@ -1209,7 +1220,7 @@ footer,
   content: "OFF";
   margin-left: auto;
   padding-left: 2px;
-  font-size: 0.62rem;
+  font-size: 0.64rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: #4ADE80;
@@ -1228,9 +1239,9 @@ footer,
 
 .gradio-container .gpu-toggle input[type="checkbox"],
 .gradio-container .stem-toggle input[type="checkbox"] {{
-  width: 15px !important;
-  height: 15px !important;
-  min-width: 15px !important;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
   margin: 0 !important;
   border-radius: 4px !important;
   flex: 0 0 auto !important;
@@ -1260,11 +1271,11 @@ footer,
   border: 1px solid #B91C1C !important;
   color: #FFFFFF !important;
   font-weight: 800 !important;
-  font-size: 0.94rem !important;
+  font-size: 0.98rem !important;
   letter-spacing: 0.01em !important;
   border-radius: 11px !important;
   padding: 10px 16px !important;
-  min-height: 42px !important;
+  min-height: 44px !important;
   margin: 0 !important;
   box-shadow: 0 6px 18px rgba(220, 38, 38, 0.22) !important;
   transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease !important;
@@ -1292,6 +1303,7 @@ footer,
 
 /* Slim red progress bar + quiet status line */
 .status-card {{
+  width: 100%;
   background: transparent;
   border: none;
   padding: 0;
@@ -1301,11 +1313,13 @@ footer,
 .status-card .progress-row {{
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  width: 100%;
 }}
 
 .status-card .progress-track {{
-  flex: 1 1 auto;
+  flex: 1;
+  min-width: 0;
   height: 6px;
   border-radius: 999px;
   background: #26272E;
@@ -1321,22 +1335,24 @@ footer,
 }}
 
 .status-card .status-percent {{
-  color: #9CA3AF;
-  font-size: 0.72rem;
+  flex-shrink: 0;
+  min-width: 42px;
+  text-align: right;
+  color: #B6BDC9;
+  font-size: 0.78rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  min-width: 32px;
-  text-align: right;
+  line-height: 1;
 }}
 
 .status-card .status-meta {{
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-top: 7px;
-  color: #9CA3AF;
-  font-size: 0.76rem;
-  line-height: 1.35;
+  gap: 8px;
+  margin-top: 8px;
+  color: #A7ADB7;
+  font-size: 0.8rem;
+  line-height: 1.4;
 }}
 
 .status-dot {{
@@ -1364,10 +1380,10 @@ footer,
 
 .gradio-container .details-accordion > button,
 .gradio-container .details-accordion .label-wrap {{
-  padding: 8px 11px !important;
+  padding: 9px 12px !important;
   min-height: 0 !important;
   color: #D1D5DB !important;
-  font-size: 0.8rem !important;
+  font-size: 0.86rem !important;
   font-weight: 600 !important;
   background: transparent !important;
   border: none !important;
@@ -1380,8 +1396,13 @@ footer,
   transform: rotate(-90deg) !important;
 }}
 
+/* Anchor the secondary log drawer to the bottom of the stretched Source card. */
+.gradio-container .source-card > .details-accordion {{
+  margin-top: auto !important;
+}}
+
 .gradio-container .details-accordion .content {{
-  padding: 0 10px 10px !important;
+  padding: 0 12px 12px !important;
   border: none !important;
   background: transparent !important;
 }}
@@ -1396,13 +1417,13 @@ footer,
 
 .gradio-container .log-box textarea {{
   background: #0F1012 !important;
-  color: #A7ADB7 !important;
+  color: #B4BAC5 !important;
   border: 1px solid #26272E !important;
   border-radius: 8px !important;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
-  font-size: 0.72rem !important;
-  line-height: 1.45 !important;
-  padding: 8px 10px !important;
+  font-size: 0.76rem !important;
+  line-height: 1.5 !important;
+  padding: 9px 11px !important;
   min-height: 110px !important;
 }}
 
@@ -1428,14 +1449,14 @@ footer,
 .empty-outputs {{
   flex: 1 1 auto;
   width: 100%;
-  min-height: 389px;
+  min-height: 300px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 7px;
-  padding: 24px 14px;
+  gap: 8px;
+  padding: 28px 16px;
   box-sizing: border-box;
 }}
 
@@ -1450,22 +1471,22 @@ footer,
 .empty-wave svg {{ display: block; }}
 
 .empty-title {{
-  color: #E5E7EB;
+  color: #F3F4F6;
   font-weight: 700;
-  font-size: 0.92rem;
+  font-size: 0.98rem;
   line-height: 1.35;
 }}
 
 .empty-sub {{
-  color: #6B7280;
-  font-size: 0.77rem;
-  line-height: 1.4;
-  max-width: 320px;
+  color: #8B93A1;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  max-width: 360px;
 }}
 
 .gradio-container .outputs-area {{
   flex: 1 1 auto !important;
-  gap: 10px !important;
+  gap: 12px !important;
   width: 100% !important;
   animation: stemReveal 0.32s ease both;
 }}
@@ -1478,7 +1499,7 @@ footer,
 .gradio-container .stem-list {{
   display: flex !important;
   flex-direction: column !important;
-  gap: 10px !important;
+  gap: 12px !important;
   width: 100% !important;
 }}
 
@@ -1487,9 +1508,9 @@ footer,
   min-width: 0 !important;
   background: #141518 !important;
   border: 1px solid #26272E !important;
-  border-radius: 12px !important;
-  padding: 10px 12px !important;
-  gap: 8px !important;
+  border-radius: 14px !important;
+  padding: 12px 14px !important;
+  gap: 10px !important;
   box-shadow: none !important;
 }}
 
@@ -1507,12 +1528,12 @@ footer,
   gap: 8px;
   color: #F3F4F6;
   font-weight: 700;
-  font-size: 0.86rem;
+  font-size: 0.92rem;
 }}
 
 .stem-file {{
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 600;
   color: #FCA5A5;
   background: rgba(220, 38, 38, 0.12);
@@ -1550,10 +1571,10 @@ footer,
   border: 1px solid #30323A !important;
   color: #E5E7EB !important;
   font-weight: 600 !important;
-  font-size: 0.76rem !important;
+  font-size: 0.82rem !important;
   border-radius: 9px !important;
-  padding: 7px 10px !important;
-  min-height: 34px !important;
+  padding: 8px 12px !important;
+  min-height: 36px !important;
   box-shadow: none !important;
   margin: 0 !important;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
@@ -1569,17 +1590,22 @@ footer,
 /* Quiet single-line footer */
 .footer-note {{
   text-align: center;
-  color: #6B7280;
-  font-size: 0.72rem;
-  line-height: 1.3;
-  padding: 11px 0 2px;
-  margin-top: 12px;
+  color: #8B93A1;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  padding: 12px 0 2px;
+  margin-top: 14px;
   border-top: 1px solid #1E1F24;
 }}
 
 /* Never let custom display rules keep hidden Gradio components visible. */
 .hidden,
 .hide {{
+  display: none !important;
+}}
+
+/* Progress is shown in our own status row; hide Gradio's stray pending bars. */
+.gradio-container .generating {{
   display: none !important;
 }}
 
@@ -1600,12 +1626,12 @@ footer,
   }}
 
   .hero-title {{
-    font-size: 1.15rem;
+    font-size: 1.2rem;
   }}
 
   .device-pill {{
-    font-size: 0.68rem;
-    padding: 4px 9px;
+    font-size: 0.74rem;
+    padding: 4px 10px;
   }}
 
   .studio-grid,
@@ -1614,14 +1640,17 @@ footer,
     flex-wrap: nowrap !important;
     align-items: stretch !important;
     gap: 12px !important;
+    width: 100% !important;
   }}
 
   .surface-card {{
     flex: 0 0 auto !important;
     width: 100% !important;
+    max-width: 100% !important;
     padding: 12px !important;
     gap: 10px !important;
     border-radius: 14px !important;
+    box-sizing: border-box !important;
   }}
 
   .surface-card > .form {{
@@ -1650,13 +1679,13 @@ footer,
 
   .gpu-toggle label,
   .stem-toggle label {{
-    font-size: 0.74rem !important;
+    font-size: 0.76rem !important;
     gap: 5px !important;
   }}
 
   .footer-note {{
-    margin-top: 10px;
-    padding-top: 9px;
+    margin-top: 12px;
+    padding-top: 10px;
   }}
 }}
 
@@ -1667,11 +1696,14 @@ footer,
 
   .toggle-row,
   .toggle-row > .form {{
+    flex-wrap: wrap !important;
     gap: 5px !important;
   }}
 
   .toggle-row .gpu-toggle,
   .toggle-row .stem-toggle {{
+    flex: 1 1 72px !important;
+    width: auto !important;
     padding: 6px 4px !important;
   }}
 
@@ -1694,6 +1726,20 @@ footer,
     min-width: 12px !important;
   }}
 }}
+"""
+
+# Gradio 6 rewrites selectors inside @media under ".contain", which cannot reach
+# the outer .gradio-container. Inject this raw rule through launch(head=...) so
+# phones/tablets get the full-width shell with 12px gutters; older Gradio builds
+# (unscoped CSS) get the same rule appended to the main stylesheet.
+MOBILE_CONTAINER_CSS = """
+@media (max-width: 860px) {
+  html body .gradio-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 12px !important;
+  }
+}
 """
 
 
@@ -2210,7 +2256,7 @@ def build_demo() -> Any:
 
     blocks_kwargs: dict[str, Any] = {"title": "StemStudio AI"}
     if not _launch_supports_css(gr.Blocks):
-        blocks_kwargs["css"] = CUSTOM_CSS
+        blocks_kwargs["css"] = CUSTOM_CSS + "\n" + MOBILE_CONTAINER_CSS
     with gr.Blocks(**blocks_kwargs) as demo:
         header_html = gr.HTML(
             render_header(device, initial_gpu), elem_classes=["hero-wrap"]
@@ -2435,6 +2481,8 @@ def main(argv: list[str] | None = None) -> int:
         launch_options["server_name"] = host
     if _launch_supports_css(demo):
         launch_options["css"] = CUSTOM_CSS
+        if _launch_supports_param(demo, "head"):
+            launch_options["head"] = f"<style>{MOBILE_CONTAINER_CSS}</style>"
     if _launch_supports_param(demo, "footer_links"):
         launch_options["footer_links"] = []
     try:
