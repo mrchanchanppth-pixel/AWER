@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import base64
 import html
 import inspect
 import json
@@ -68,6 +69,7 @@ DEFAULT_OUTPUT_NAME = "StemStudioAI"
 
 DSP_SCRIPT = REPO_ROOT / "separate_stems.py"
 MODELS_MANIFEST = REPO_ROOT / "models.json"
+LOGO_PATH = REPO_ROOT / "assets" / "logo.svg"
 
 # Palette: dark obsidian with red accent; toggles are blue ON / green OFF.
 COLOR_BG = "#111214"
@@ -175,13 +177,20 @@ def normalize_mode(value: Any) -> str:
 
 def load_settings(storage: StorageInfo | None = None) -> dict[str, Any]:
     storage = storage or resolve_storage()
-    settings: dict[str, Any] = {"mode": "Low", "gpu_acceleration": True}
+    settings: dict[str, Any] = {
+        "mode": "Low",
+        "gpu_acceleration": True,
+        "vocals": True,
+        "guitar": True,
+    }
     try:
         if storage.settings_path.is_file():
             data = json.loads(storage.settings_path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 settings["mode"] = normalize_mode(data.get("mode", "Low"))
                 settings["gpu_acceleration"] = bool(data.get("gpu_acceleration", True))
+                settings["vocals"] = bool(data.get("vocals", True))
+                settings["guitar"] = bool(data.get("guitar", True))
     except (OSError, ValueError):
         pass
     return settings
@@ -191,12 +200,17 @@ def save_settings(
     mode: str,
     gpu_acceleration: bool = True,
     storage: StorageInfo | None = None,
+    *,
+    vocals: bool = True,
+    guitar: bool = True,
 ) -> dict[str, Any]:
     """Auto-save settings.json in the active persistent storage root."""
     storage = storage or resolve_storage()
     payload = {
         "mode": normalize_mode(mode),
         "gpu_acceleration": bool(gpu_acceleration),
+        "vocals": bool(vocals),
+        "guitar": bool(guitar),
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     try:
@@ -284,6 +298,14 @@ class DeviceInfo:
             name = self.gpu_name or "NVIDIA CUDA"
             return f"Device: CUDA GPU ({name})"
         return "Device: CPU Mode"
+
+    def pill_label(self, gpu_enabled: bool = True) -> str:
+        """Compact header pill: T4 GPU / CUDA GPU / CPU Mode."""
+        if not (self.cuda_available and gpu_enabled):
+            return "CPU Mode"
+        if "T4" in (self.gpu_name or "").upper():
+            return "T4 GPU"
+        return "CUDA GPU"
 
 
 def _probe_nvidia_smi() -> tuple[bool, str]:
@@ -567,13 +589,18 @@ CUSTOM_CSS = f"""
   --border-color-primary: #2A2C33;
   --border-color-accent: {COLOR_ACCENT};
   --color-accent: {COLOR_ACCENT};
-  --color-accent-soft: rgba(220, 38, 38, 0.16);
+  --color-accent-soft: rgba(220, 38, 38, 0.14);
   --button-primary-background-fill: {COLOR_ACCENT};
   --button-primary-background-fill-hover: #B91C1C;
   --button-primary-text-color: #FFFFFF;
+  --button-secondary-background-fill: #1A1B1F;
+  --button-secondary-background-fill-hover: #22242A;
+  --button-secondary-border-color: #2A2C33;
+  --button-secondary-text-color: #E5E7EB;
   --body-text-color: #F3F4F6;
   --body-text-color-subdued: #9CA3AF;
   --block-label-text-color: #E5E7EB;
+  --block-border-color: #2A2C33;
   --link-text-color: #F87171;
   --checkbox-background-color: {COLOR_TOGGLE_OFF};
   --checkbox-background-color-selected: {COLOR_TOGGLE_ON};
@@ -581,73 +608,157 @@ CUSTOM_CSS = f"""
   --checkbox-border-color-selected: {COLOR_TOGGLE_ON};
   --checkbox-label-text-color: #E5E7EB;
   --checkbox-label-background-fill: {COLOR_PANEL};
+  --slider-color: {COLOR_ACCENT};
+  --loader-color: {COLOR_ACCENT};
 }}
 
-body, .gradio-container {{
+html, body, gradio-app, .gradio-container {{
   background: {COLOR_BG} !important;
   color: #F3F4F6 !important;
 }}
 
 .gradio-container {{
-  max-width: 880px !important;
+  width: 100% !important;
+  max-width: 900px !important;
+  box-sizing: border-box !important;
   margin: 0 auto !important;
-  padding: 24px 16px 40px !important;
+  padding: 20px 16px 32px !important;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif !important;
 }}
 
-.hero {{
-  text-align: center;
-  padding: 10px 0 18px;
+.gradio-container .main {{
+  padding: 14px 18px !important;
 }}
 
+/* Hide Gradio's default footer links (Built with Gradio, Use via API, Settings). */
+footer,
+.gradio-container footer,
+.built-with-gradio,
+#footer,
+.gradio-container .footer {{
+  display: none !important;
+}}
+
+/* Gradio 6 wraps form components in .form containers; keep them invisible so
+   every component owns its own card styling (Gradio 5 has no .form wrappers). */
+.gradio-container .form {{
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+}}
+
+/* Keep header/status/footer HTML wrappers unboxed. */
+.gradio-container .hero-wrap,
+.gradio-container .hero-wrap .html-container,
+.gradio-container .status-wrap,
+.gradio-container .status-wrap .html-container,
+.gradio-container .footer-wrap,
+.gradio-container .footer-wrap .html-container {{
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}}
+
+.hero {{
+  padding: 6px 0 10px;
+}}
+
+.brand-row {{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}}
+
+.brand-logo {{
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  flex: 0 0 auto;
+  display: block;
+}}
+
+.brand-logo-fallback {{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: {COLOR_PANEL};
+  border: 1px solid #2A2C33;
+  color: #F87171;
+  font-weight: 800;
+  font-size: 0.9rem;
+}}
+
+.brand-copy {{ text-align: left; }}
+
 .hero-title {{
-  font-size: 2.2rem;
+  font-size: 1.85rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: #FFFFFF;
-  margin: 0 0 6px;
+  line-height: 1.15;
+  margin: 0;
 }}
 
 .hero-sub {{
   color: #9CA3AF;
-  font-size: 0.98rem;
-  margin-bottom: 12px;
+  font-size: 0.9rem;
+  margin-top: 3px;
 }}
 
-.hero-meta {{
-  color: #9CA3AF;
-  font-size: 0.82rem;
-}}
-
-.device-wrap {{ margin: 6px 0 14px; }}
-
-.device-badge {{
+.device-pill {{
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   background: {COLOR_PANEL};
   border: 1px solid #2A2C33;
   border-radius: 999px;
-  padding: 6px 14px;
+  padding: 5px 12px;
   color: #E5E7EB;
-  font-size: 0.85rem;
-  font-weight: 600;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }}
 
 .device-dot {{
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   display: inline-block;
+  background: #9CA3AF;
 }}
 
-.gradio-container .block,
-.gradio-container .form,
-.gradio-container .gr-group,
-.gradio-container .panel {{
+.device-pill.is-gpu .device-dot {{ background: {COLOR_TOGGLE_ON}; }}
+.device-pill.is-gpu {{ border-color: rgba(37, 99, 235, 0.45); }}
+.device-pill.is-cpu {{ color: #9CA3AF; }}
+
+/* Rounded upload card */
+.gradio-container .upload-box {{
   background: {COLOR_PANEL} !important;
-  border-color: #2A2C33 !important;
-  border-radius: 14px !important;
+  border: 1px dashed #34363D !important;
+  border-radius: 18px !important;
+  box-shadow: none !important;
+  padding: 12px !important;
+  overflow: hidden;
+}}
+
+.gradio-container .upload-box:hover {{
+  border-color: {COLOR_ACCENT} !important;
+}}
+
+.gradio-container .upload-box > label {{
+  background: #111214 !important;
+  color: #9CA3AF !important;
+  border-radius: 6px !important;
+  padding: 3px 8px !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
 }}
 
 .gradio-container textarea,
@@ -659,26 +770,138 @@ body, .gradio-container {{
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
 }}
 
-.gradio-container button.primary,
-.gradio-container .start-btn button {{
+/* Low | High compact segmented selector */
+.gradio-container .mode-radio {{
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-width: 0 !important;
+}}
+
+.gradio-container .mode-radio .wrap:not([data-testid="status-tracker"]) {{
+  display: inline-flex !important;
+  gap: 4px !important;
+  width: auto !important;
+  background: #111214 !important;
+  border: 1px solid #2A2C33 !important;
+  border-radius: 999px !important;
+  padding: 4px !important;
+}}
+
+.gradio-container .mode-radio .wrap:not([data-testid="status-tracker"]) label {{
+  border-radius: 999px !important;
+  padding: 5px 18px !important;
+  margin: 0 !important;
+  color: #9CA3AF !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-weight: 700 !important;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}}
+
+.gradio-container .mode-radio .wrap label.selected,
+.gradio-container .mode-radio .wrap label:has(input:checked) {{
   background: {COLOR_ACCENT} !important;
-  border: 1px solid {COLOR_ACCENT} !important;
+  color: #FFFFFF !important;
+}}
+
+.gradio-container .mode-radio input[type="radio"] {{
+  accent-color: {COLOR_ACCENT} !important;
+  background-color: {COLOR_BG} !important;
+  border-color: #4B5563 !important;
+  background-image: none !important;
+}}
+
+.gradio-container .mode-radio input[type="radio"]:checked {{
+  background-color: {COLOR_ACCENT} !important;
+  border-color: {COLOR_ACCENT} !important;
+  background-image: var(--radio-circle) !important;
+}}
+
+/* Compact toggle row: Blue ON (#2563EB) / Green OFF (#16A34A) */
+.gradio-container .toggle-row {{
+  gap: 10px !important;
+  align-items: stretch !important;
+}}
+
+.gradio-container .toggle-row > .form {{
+  gap: 10px !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+}}
+
+.gradio-container .toggle-row > .form > .gpu-toggle,
+.gradio-container .toggle-row > .form > .stem-toggle,
+.gradio-container .gpu-toggle,
+.gradio-container .stem-toggle {{
+  background: #15161A !important;
+  border: 1px solid #2A2C33 !important;
+  border-radius: 14px !important;
+  padding: 9px 12px !important;
+  min-width: 0 !important;
+  box-shadow: none !important;
+}}
+
+.gradio-container .gpu-toggle label,
+.gradio-container .stem-toggle label {{
+  color: #E5E7EB !important;
+  font-weight: 600 !important;
+}}
+
+.gradio-container .gpu-toggle .info-text {{
+  color: #9CA3AF !important;
+  font-size: 0.76rem !important;
+  margin-top: 4px !important;
+}}
+
+.gradio-container .gpu-toggle input[type="checkbox"],
+.gradio-container .stem-toggle input[type="checkbox"] {{
+  accent-color: {COLOR_TOGGLE_OFF} !important;
+  background-color: {COLOR_TOGGLE_OFF} !important;
+  border-color: {COLOR_TOGGLE_OFF} !important;
+}}
+
+.gradio-container .gpu-toggle input[type="checkbox"]:checked,
+.gradio-container .stem-toggle input[type="checkbox"]:checked {{
+  accent-color: {COLOR_TOGGLE_ON} !important;
+  background-color: {COLOR_TOGGLE_ON} !important;
+  border-color: {COLOR_TOGGLE_ON} !important;
+}}
+
+/* Deep red primary action */
+.gradio-container button.primary,
+.gradio-container button.start-btn,
+.gradio-container .start-btn button {{
+  width: 100%;
+  background: {COLOR_ACCENT} !important;
+  border: 1px solid #B91C1C !important;
   color: #FFFFFF !important;
   font-weight: 800 !important;
-  border-radius: 12px !important;
-  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.25) !important;
+  font-size: 1rem !important;
+  letter-spacing: 0.01em !important;
+  border-radius: 14px !important;
+  padding: 12px 18px !important;
+  box-shadow: 0 8px 22px rgba(220, 38, 38, 0.22) !important;
+  transition: background 0.15s ease, transform 0.15s ease !important;
 }}
 
 .gradio-container button.primary:hover,
+.gradio-container button.start-btn:hover,
 .gradio-container .start-btn button:hover {{
   background: #B91C1C !important;
-  border-color: #B91C1C !important;
+  border-color: #991B1B !important;
+  transform: translateY(-1px);
 }}
 
 .status-card {{
   background: {COLOR_PANEL};
   border: 1px solid #2A2C33;
-  border-radius: 14px;
+  border-radius: 16px;
   padding: 14px 16px;
 }}
 
@@ -704,36 +927,90 @@ body, .gradio-container {{
 .progress-track {{
   height: 8px;
   border-radius: 999px;
-  background: #101114;
+  background: #0C0D0F;
   overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
 }}
 
 .progress-fill {{
   height: 100%;
   border-radius: 999px;
-  background: {COLOR_ACCENT};
-  transition: width 0.25s ease;
+  background: linear-gradient(90deg, #991B1B 0%, {COLOR_ACCENT} 55%, #EF4444 100%);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }}
 
-/* Toggles: Blue ON / Green OFF */
-.gpu-toggle input[type="checkbox"] {{
-  accent-color: {COLOR_TOGGLE_OFF} !important;
-  background-color: {COLOR_TOGGLE_OFF} !important;
-  border-color: {COLOR_TOGGLE_OFF} !important;
+.gradio-container .log-box {{
+  background: {COLOR_PANEL} !important;
 }}
 
-.gpu-toggle input[type="checkbox"]:checked {{
-  accent-color: {COLOR_TOGGLE_ON} !important;
-  background-color: {COLOR_TOGGLE_ON} !important;
-  border-color: {COLOR_TOGGLE_ON} !important;
+.gradio-container .log-box textarea {{
+  background: #111214 !important;
+  color: #D1D5DB !important;
+  border: 1px solid #2A2C33 !important;
+  border-radius: 12px !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+  font-size: 0.82rem !important;
+  line-height: 1.5 !important;
 }}
 
-.gpu-toggle input[type="checkbox"]:not(:checked) + span,
-.gpu-toggle input[type="checkbox"]:not(:checked) ~ span {{
-  color: {COLOR_TOGGLE_OFF} !important;
+/* Preview + Download cards for _vocals.wav / _guitar.wav */
+.stem-grid {{ gap: 14px !important; }}
+
+.gradio-container .stem-card {{
+  background: {COLOR_PANEL} !important;
+  border: 1px solid #2A2C33 !important;
+  border-radius: 18px !important;
+  padding: 14px !important;
+  gap: 10px !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18) !important;
+}}
+
+.gradio-container .stem-card .block {{
+  background: #15161A !important;
+  border-color: #24262C !important;
+  box-shadow: none !important;
+}}
+
+.stem-card-title {{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #F3F4F6;
+  font-weight: 700;
+  font-size: 0.95rem;
+}}
+
+.stem-file {{
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #FCA5A5;
+  background: rgba(220, 38, 38, 0.12);
+  border: 1px solid rgba(220, 38, 38, 0.25);
+  border-radius: 999px;
+  padding: 2px 8px;
 }}
 
 .settings-line {{ color: #9CA3AF !important; font-size: 0.82rem; }}
+
+.gradio-container .settings-line p,
+.gradio-container .settings-line .md,
+.gradio-container .settings-line span {{
+  color: #9CA3AF !important;
+  margin: 0 !important;
+}}
+
+.gradio-container .settings-line strong {{ color: #E5E7EB !important; }}
+
+.gradio-container .settings-line code {{
+  background: #1A1B1F !important;
+  color: #9CA3AF !important;
+  border: 1px solid #2A2C33 !important;
+  border-radius: 6px !important;
+  padding: 1px 6px !important;
+  font-size: 0.76rem !important;
+}}
 
 .footer-note {{
   text-align: center;
@@ -744,28 +1021,48 @@ body, .gradio-container {{
 """
 
 
-def render_hero(storage: StorageInfo) -> str:
-    location = (
-        "Models &amp; settings saved in Google Drive"
-        if storage.using_drive
-        else "Models &amp; settings saved in local temp"
+def _logo_data_uri() -> str:
+    try:
+        raw = LOGO_PATH.read_bytes()
+    except OSError:
+        return ""
+    return "data:image/svg+xml;base64," + base64.b64encode(raw).decode("ascii")
+
+
+def render_device_pill(device: DeviceInfo, gpu_enabled: bool = True) -> str:
+    """Compact header pill: T4 GPU / CUDA GPU / CPU Mode."""
+    pill = html.escape(device.pill_label(gpu_enabled))
+    full_label = html.escape(device.label(gpu_enabled))
+    pill_class = "is-cpu" if pill == "CPU Mode" else "is-gpu"
+    return (
+        f'<span class="device-pill {pill_class}" title="{full_label}" '
+        f'aria-label="{full_label}">'
+        '<span class="device-dot"></span>'
+        f"<span>{pill}</span>"
+        "</span>"
     )
+
+
+def render_header(device: DeviceInfo, gpu_enabled: bool = True) -> str:
+    """Clean header: StemStudio AI logo + title + compact device pill."""
+    logo_uri = _logo_data_uri()
+    if logo_uri:
+        logo = (
+            f'<img class="brand-logo" src="{logo_uri}" '
+            'alt="StemStudio AI logo" width="46" height="46" />'
+        )
+    else:
+        logo = '<span class="brand-logo brand-logo-fallback" aria-hidden="true">SS</span>'
     return (
         '<div class="hero">'
+        '<div class="brand-row">'
+        f"{logo}"
+        '<div class="brand-copy">'
         '<div class="hero-title">StemStudio AI</div>'
-        '<div class="hero-sub">Local AI vocal &amp; guitar stem separator · Low / High</div>'
-        f'<div class="hero-meta">{location} · Audio temporary in /tmp/stemstudio_session</div>'
+        '<div class="hero-sub">AI vocal &amp; guitar stem separator · Low / High</div>'
         "</div>"
-    )
-
-
-def render_device_badge(device: DeviceInfo, gpu_enabled: bool = True) -> str:
-    label = device.label(gpu_enabled)
-    dot_color = "#22C55E" if label.startswith("Device: CUDA GPU") else "#9CA3AF"
-    return (
-        '<div class="device-badge">'
-        f'<span class="device-dot" style="background:{dot_color}"></span>'
-        f"<span>{html.escape(label)}</span>"
+        f"{render_device_pill(device, gpu_enabled)}"
+        "</div>"
         "</div>"
     )
 
@@ -793,11 +1090,11 @@ def render_status(state: str, percent: int, message: str) -> str:
 
 
 def render_footer(storage: StorageInfo) -> str:
-    location = "Google Drive" if storage.using_drive else "local temp"
-    return (
-        f'<div class="footer-note">Models &amp; settings saved in {location} · '
-        "Audio is temporary</div>"
-    )
+    if storage.using_drive:
+        text = "Models &amp; settings saved in Google Drive · Audio is temporary"
+    else:
+        text = "Temporary cloud session · Audio clears on restart"
+    return f'<div class="footer-note">{text}</div>'
 
 
 def initial_log_lines(
@@ -828,16 +1125,30 @@ def initial_log_lines(
 # ---------------------------------------------------------------------------
 
 
-def process_audio(file_path: Any, mode: str, gpu_enabled: bool) -> Iterator[tuple[Any, ...]]:
+def process_audio(
+    file_path: Any,
+    mode: str,
+    gpu_enabled: bool,
+    vocals_enabled: bool = True,
+    guitar_enabled: bool = True,
+) -> Iterator[tuple[Any, ...]]:
     """Yield live status/log/audio updates while running separate_stems.py."""
     mode = normalize_mode(mode)
     gpu_enabled = bool(gpu_enabled)
+    vocals_enabled = bool(vocals_enabled)
+    guitar_enabled = bool(guitar_enabled)
     storage = resolve_storage()
     device = detect_device()
-    save_settings(mode, gpu_enabled, storage)
+    save_settings(
+        mode,
+        gpu_enabled,
+        storage,
+        vocals=vocals_enabled,
+        guitar=guitar_enabled,
+    )
 
     current_device = device
-    device_html_value = render_device_badge(current_device, gpu_enabled)
+    device_html_value = render_header(current_device, gpu_enabled)
     log_lines: list[str] = []
 
     def _emit(
@@ -847,8 +1158,8 @@ def process_audio(file_path: Any, mode: str, gpu_enabled: bool) -> Iterator[tupl
         vocals: Path | None = None,
         guitar: Path | None = None,
     ) -> tuple[Any, ...]:
-        vocals_text = str(vocals) if vocals is not None else None
-        guitar_text = str(guitar) if guitar is not None else None
+        vocals_text = str(vocals) if vocals is not None and vocals_enabled else None
+        guitar_text = str(guitar) if guitar is not None and guitar_enabled else None
         return (
             render_status(state, percent, message),
             "\n".join(log_lines),
@@ -862,6 +1173,10 @@ def process_audio(file_path: Any, mode: str, gpu_enabled: bool) -> Iterator[tupl
     def _fail(message: str) -> Iterator[tuple[Any, ...]]:
         _append_log(log_lines, f"ERROR: {message}")
         yield _emit("error", 0, message)
+
+    if not (vocals_enabled or guitar_enabled):
+        yield from _fail("Select at least one stem: Vocals or Guitar.")
+        return
 
     source = _coerce_upload_path(file_path)
     if source is None:
@@ -914,10 +1229,16 @@ def process_audio(file_path: Any, mode: str, gpu_enabled: bool) -> Iterator[tupl
     work_dir.mkdir(parents=True, exist_ok=True)
     storage.models_dir.mkdir(parents=True, exist_ok=True)
 
+    selected_stems = " + ".join(
+        name
+        for name, enabled in (("Vocals", vocals_enabled), ("Guitar", guitar_enabled))
+        if enabled
+    )
     log_lines.extend(
         [
             f"StemStudio AI · {mode} mode",
             current_device.label(gpu_enabled),
+            f"Stems: {selected_stems}",
             f"Storage: {'Google Drive' if storage.using_drive else 'Local temp'} ({storage.root})",
             model_cache_summary(storage.models_dir),
             f"Worker: {worker_python} ({worker_label})",
@@ -977,7 +1298,7 @@ def process_audio(file_path: Any, mode: str, gpu_enabled: bool) -> Iterator[tupl
         )
         if cuda_failure and attempt == 1:
             current_device = DeviceInfo(False, "")
-            device_html_value = render_device_badge(current_device, False)
+            device_html_value = render_header(current_device, False)
             _append_log(
                 log_lines,
                 "CUDA failed or GPU quota was exhausted — falling back to CPU Mode and retrying once...",
@@ -1024,8 +1345,8 @@ def process_audio(file_path: Any, mode: str, gpu_enabled: bool) -> Iterator[tupl
         "done",
         100,
         "Processing complete — vocals and guitar stems are ready.",
-        vocals_path,
-        guitar_path,
+        vocals_path if vocals_enabled else None,
+        guitar_path if guitar_enabled else None,
     )
 
 
@@ -1034,12 +1355,16 @@ def process_audio(file_path: Any, mode: str, gpu_enabled: bool) -> Iterator[tupl
 # ---------------------------------------------------------------------------
 
 
-def _launch_supports_css(demo: Any) -> bool:
-    """Gradio 6 moved theme/css/head from Blocks() to launch()."""
+def _launch_supports_param(demo: Any, name: str) -> bool:
     try:
-        return "css" in inspect.signature(demo.launch).parameters
+        return name in inspect.signature(demo.launch).parameters
     except (TypeError, ValueError):
         return False
+
+
+def _launch_supports_css(demo: Any) -> bool:
+    """Gradio 6 moved theme/css/head from Blocks() to launch()."""
+    return _launch_supports_param(demo, "css")
 
 
 def _audio_preview_kwargs(gr: Any) -> dict[str, Any]:
@@ -1058,40 +1383,84 @@ def build_demo() -> Any:
 
     storage = resolve_storage()
     saved = load_settings(storage)
-    save_settings(saved["mode"], saved["gpu_acceleration"], storage)
+    save_settings(
+        saved["mode"],
+        saved["gpu_acceleration"],
+        storage,
+        vocals=saved["vocals"],
+        guitar=saved["guitar"],
+    )
     device = detect_device()
     initial_mode = normalize_mode(saved["mode"])
     initial_gpu = bool(saved["gpu_acceleration"]) and device.cuda_available
+    initial_vocals = bool(saved["vocals"])
+    initial_guitar = bool(saved["guitar"])
     worker_python, worker_ok, worker_label = resolve_worker_python()
     initial_log = "\n".join(
         initial_log_lines(storage, device, initial_gpu, worker_python, worker_ok, worker_label)
     )
 
-    def settings_line(mode: str, gpu: bool) -> str:
+    def settings_line(mode: str, gpu: bool, vocals: bool, guitar: bool) -> str:
+        stems = " + ".join(
+            name for name, enabled in (("Vocals", vocals), ("Guitar", guitar)) if enabled
+        ) or "None"
         return (
-            f"Settings auto-saved to `{storage.settings_path}` · "
-            f"**{normalize_mode(mode)}** · GPU {'ON' if gpu else 'OFF'}"
+            f"Auto-saved · **{normalize_mode(mode)}** · GPU {'ON' if gpu else 'OFF'} · "
+            f"Stems: {stems} · `{storage.settings_path}`"
         )
 
-    def on_mode_change(mode: str, gpu: bool) -> str:
-        payload = save_settings(normalize_mode(mode), bool(gpu), storage)
-        return settings_line(payload["mode"], payload["gpu_acceleration"])
+    def persist_settings(
+        mode: str, gpu: bool, vocals: bool, guitar: bool
+    ) -> dict[str, Any]:
+        return save_settings(
+            normalize_mode(mode),
+            bool(gpu),
+            storage,
+            vocals=bool(vocals),
+            guitar=bool(guitar),
+        )
 
-    def on_gpu_change(gpu: bool, mode: str) -> tuple[str, str]:
-        payload = save_settings(normalize_mode(mode), bool(gpu), storage)
+    def on_mode_change(mode: str, gpu: bool, vocals: bool, guitar: bool) -> str:
+        payload = persist_settings(mode, gpu, vocals, guitar)
+        return settings_line(
+            payload["mode"],
+            payload["gpu_acceleration"],
+            payload["vocals"],
+            payload["guitar"],
+        )
+
+    def on_gpu_change(
+        gpu: bool, mode: str, vocals: bool, guitar: bool
+    ) -> tuple[str, str]:
+        payload = persist_settings(mode, gpu, vocals, guitar)
         info = detect_device()
         return (
-            render_device_badge(info, bool(gpu)),
-            settings_line(payload["mode"], payload["gpu_acceleration"]),
+            render_header(info, bool(gpu)),
+            settings_line(
+                payload["mode"],
+                payload["gpu_acceleration"],
+                payload["vocals"],
+                payload["guitar"],
+            ),
+        )
+
+    def on_stems_change(
+        vocals: bool, guitar: bool, mode: str, gpu: bool
+    ) -> str:
+        payload = persist_settings(mode, gpu, vocals, guitar)
+        return settings_line(
+            payload["mode"],
+            payload["gpu_acceleration"],
+            payload["vocals"],
+            payload["guitar"],
         )
 
     blocks_kwargs: dict[str, Any] = {"title": "StemStudio AI"}
     if not _launch_supports_css(gr.Blocks):
         blocks_kwargs["css"] = CUSTOM_CSS
     with gr.Blocks(**blocks_kwargs) as demo:
-        gr.HTML(render_hero(storage), elem_classes=["hero-wrap"])
-        device_badge = gr.HTML(
-            render_device_badge(device, initial_gpu), elem_classes=["device-wrap"]
+        header_html = gr.HTML(
+            render_header(device, initial_gpu), elem_classes=["hero-wrap"]
         )
         file_input = gr.File(
             label="Source Track (.mp4 .mkv .mov .wav .mp3 .flac .m4a)",
@@ -1105,14 +1474,26 @@ def build_demo() -> Any:
             label="Separation Quality",
             elem_classes=["mode-radio"],
         )
-        gpu_input = gr.Checkbox(
-            label="GPU Acceleration",
-            value=initial_gpu,
-            info="Uses CUDA GPU when available; automatically falls back to CPU Mode.",
-            elem_classes=["gpu-toggle"],
-        )
+        with gr.Row(elem_classes=["toggle-row"]):
+            gpu_input = gr.Checkbox(
+                label="GPU Acceleration",
+                value=initial_gpu,
+                info="Uses CUDA GPU when available; automatically falls back to CPU Mode.",
+                elem_classes=["gpu-toggle"],
+            )
+            vocals_input = gr.Checkbox(
+                label="Vocals",
+                value=initial_vocals,
+                elem_classes=["stem-toggle"],
+            )
+            guitar_input = gr.Checkbox(
+                label="Guitar",
+                value=initial_guitar,
+                elem_classes=["stem-toggle"],
+            )
         settings_md = gr.Markdown(
-            settings_line(initial_mode, initial_gpu), elem_classes=["settings-line"]
+            settings_line(initial_mode, initial_gpu, initial_vocals, initial_guitar),
+            elem_classes=["settings-line"],
         )
         start_btn = gr.Button(
             "Start Processing", variant="primary", elem_classes=["start-btn"]
@@ -1121,15 +1502,12 @@ def build_demo() -> Any:
             render_status("idle", 0, "Ready — upload a track to begin."),
             elem_classes=["status-wrap"],
         )
-        log_box = gr.Textbox(
-            value=initial_log,
-            label="Live Status Log",
-            lines=12,
-            interactive=False,
-            elem_classes=["log-box"],
-        )
-        with gr.Row():
-            with gr.Column():
+        with gr.Row(elem_classes=["stem-grid"]):
+            with gr.Column(elem_classes=["stem-card"]):
+                gr.HTML(
+                    '<div class="stem-card-title"><span>Vocals</span>'
+                    '<span class="stem-file">_vocals.wav</span></div>'
+                )
                 vocals_audio = gr.Audio(
                     label="Vocals Preview",
                     type="filepath",
@@ -1138,11 +1516,15 @@ def build_demo() -> Any:
                     **_audio_preview_kwargs(gr),
                 )
                 vocals_file = gr.File(
-                    label="Download Vocals WAV",
+                    label="Download _vocals.wav",
                     interactive=False,
                     elem_classes=["stem-download"],
                 )
-            with gr.Column():
+            with gr.Column(elem_classes=["stem-card"]):
+                gr.HTML(
+                    '<div class="stem-card-title"><span>Guitar</span>'
+                    '<span class="stem-file">_guitar.wav</span></div>'
+                )
                 guitar_audio = gr.Audio(
                     label="Guitar Preview",
                     type="filepath",
@@ -1151,25 +1533,42 @@ def build_demo() -> Any:
                     **_audio_preview_kwargs(gr),
                 )
                 guitar_file = gr.File(
-                    label="Download Guitar WAV",
+                    label="Download _guitar.wav",
                     interactive=False,
                     elem_classes=["stem-download"],
                 )
+        log_box = gr.Textbox(
+            value=initial_log,
+            label="Live Status Log",
+            lines=10,
+            interactive=False,
+            elem_classes=["log-box"],
+        )
         gr.HTML(render_footer(storage), elem_classes=["footer-wrap"])
 
         mode_input.change(
             on_mode_change,
-            inputs=[mode_input, gpu_input],
+            inputs=[mode_input, gpu_input, vocals_input, guitar_input],
             outputs=[settings_md],
         )
         gpu_input.change(
             on_gpu_change,
-            inputs=[gpu_input, mode_input],
-            outputs=[device_badge, settings_md],
+            inputs=[gpu_input, mode_input, vocals_input, guitar_input],
+            outputs=[header_html, settings_md],
+        )
+        vocals_input.change(
+            on_stems_change,
+            inputs=[vocals_input, guitar_input, mode_input, gpu_input],
+            outputs=[settings_md],
+        )
+        guitar_input.change(
+            on_stems_change,
+            inputs=[vocals_input, guitar_input, mode_input, gpu_input],
+            outputs=[settings_md],
         )
         start_btn.click(
             process_audio,
-            inputs=[file_input, mode_input, gpu_input],
+            inputs=[file_input, mode_input, gpu_input, vocals_input, guitar_input],
             outputs=[
                 status_html,
                 log_box,
@@ -1177,7 +1576,7 @@ def build_demo() -> Any:
                 vocals_file,
                 guitar_audio,
                 guitar_file,
-                device_badge,
+                header_html,
             ],
             api_name="separate",
         )
@@ -1191,20 +1590,41 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         description="StemStudio AI Web UI for Google Colab and GitHub Codespaces."
     )
     parser.add_argument(
+        "--host",
+        default=None,
+        help=(
+            "Interface to bind (default: 0.0.0.0 with --no-share, otherwise "
+            "Gradio's default)."
+        ),
+    )
+    parser.add_argument(
         "--port",
         type=int,
         default=7860,
         help="Port to listen on (default: 7860)",
     )
-    parser.add_argument(
-        "--no-share",
+    share_group = parser.add_mutually_exclusive_group()
+    share_group.add_argument(
+        "--share",
+        dest="share",
         action="store_true",
+        default=None,
+        help="Create a public gradio.live link (default for Google Colab).",
+    )
+    share_group.add_argument(
+        "--no-share",
+        dest="share",
+        action="store_false",
         help=(
-            "Disable the public gradio.live link and bind 0.0.0.0 "
-            "(used by GitHub Codespaces / port forwarding)."
+            "Disable the public gradio.live link and bind 0.0.0.0 unless "
+            "--host is given (used by GitHub Codespaces / port forwarding)."
         ),
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.share is None:
+        args.share = True
+    args.no_share = not args.share
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1224,28 +1644,23 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         raise
 
-    share = not args.no_share
+    share = bool(args.share)
+    host = args.host or ("0.0.0.0" if not share else None)
     launch_options: dict[str, Any] = {
         "inbrowser": False,
         "show_error": True,
+        "server_port": args.port,
+        "share": share,
         "allowed_paths": [str(SESSION_DIR)],
     }
+    if host is not None:
+        launch_options["server_name"] = host
     if _launch_supports_css(demo):
         launch_options["css"] = CUSTOM_CSS
+    if _launch_supports_param(demo, "footer_links"):
+        launch_options["footer_links"] = []
     try:
-        if args.no_share:
-            demo.launch(
-                server_name="0.0.0.0",
-                server_port=args.port,
-                share=False,
-                **launch_options,
-            )
-        else:
-            demo.launch(
-                server_port=args.port,
-                share=share,
-                **launch_options,
-            )
+        demo.launch(**launch_options)
     finally:
         cleanup_session()
     return 0

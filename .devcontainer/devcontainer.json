@@ -8,7 +8,7 @@
       "onAutoForward": "openPreview"
     }
   },
-  "postCreateCommand": "sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && bash scripts/install.sh && python3 -m pip install --quiet --disable-pip-version-check gradio \"audioread==3.1.0\"",
-  "postStartCommand": "nohup python3 colab/colab_app.py --no-share --port 7860 > /tmp/stemstudio_webui.log 2>&1 &",
+  "postCreateCommand": "sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && bash scripts/install.sh && \"${XDG_DATA_HOME:-$HOME/.local/share}/StemStudioAI/tui-venv/bin/python\" -m pip install --quiet --disable-pip-version-check gradio \"audioread==3.1.0\"",
+  "postStartCommand": "bash scripts/start_codespaces_web.sh",
   "postAttachCommand": "echo \"StemStudio AI Web UI is running on port 7860 (open the Ports tab / preview). The stemstudio TUI is ready in the Terminal.\""
 }
