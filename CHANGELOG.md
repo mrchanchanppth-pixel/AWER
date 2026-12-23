@@ -1,6 +1,26 @@
 # Changelog
 
-All notable changes to StemStudio AI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+All notable changes to StemStudio AI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). The Windows desktop app stays at **v2.1.0**; the new cross-platform Terminal TUI is versioned separately as **stemstudio-tui 1.0.0**.
+
+## [Terminal TUI 1.0.0] - 2026-12-23
+
+### Added
+
+- **Cross-platform Terminal TUI (`stemstudio_tui/`, package `stemstudio-tui`, entry point `stemstudio`)** built with Python **Textual** on Windows, macOS 12+, and Linux. It wraps the unchanged `separate_stems.py` DSP script through a background `ProcessController`.
+- **First-launch layout picker** — `[1] Simple Wizard` (3-step File / Quality / Output + Start Processing) or `[2] Pro Dashboard` (4-panel Files browser, Process & Progress, live CPU/RAM via `psutil`, Output & Log). The choice is saved, and `V` (or Settings) switches layouts at any time.
+- **Shared models with zero duplicate downloads** — Windows reuses `%LOCALAPPDATA%\StemStudioAI\models\` and shows `✓ Reusing installed models` when the Desktop app is installed; macOS uses `~/Library/Application Support/StemStudioAI/models/`; Linux uses `~/.local/share/StemStudioAI/models/`. Default output is `~/Downloads/StemStudioAI`.
+- **TUI features** — interactive terminal file browser for `.wav`, `.mp3`, `.mp4`, `.mkv`, `.mov`, `.flac`, `.m4a`; Low (MDX) | High (RoFormer) toggle locked while running; real-time progress bar, stage, ETA, and elapsed time; **Cancel → Start Processing** retry that kills the worker process tree and cleans temp/partial files; **History** (up to 50 runs); and **Settings** (default layout, output folder, auto-clean temp, keep raw vocals, open models folder).
+- **One-line installers** — `scripts/install.ps1` for Windows PowerShell/CMD (checks Python 3.10+ and FFmpeg, isolated venv, reuses the Desktop portable runtime/FFmpeg/models without overwriting them, adds `stemstudio` to PATH) and `scripts/install.sh` for macOS/Linux (detects Apple Silicon arm64 vs Intel x86_64 and Linux x86_64/arm64, checks Python 3.10+ and FFmpeg, installs in an isolated venv, links `~/.local/bin/stemstudio`).
+- **TUI pytest suite (`tests/`)** — cross-platform path/OS detection and model-sharing helpers, config/history persistence, worker command flags and progress/report parsing, collision-safe output copying, process-tree cancellation, both TUI layouts, shared-model labels, and Cancel → Retry using `tests/fake_dsp.py`.
+- **`LICENSE`** — GNU GPL v3.0 (or later) with credit to `mrchanchanppth-pixel` / StemStudio AI; derivatives must remain open source under the same license and keep credit.
+- **`SECURITY.md`** — SHA-256 verification steps (Windows/macOS/Linux), private vulnerability reporting through GitHub Security Advisories, and a no-secrets policy.
+
+### Changed
+
+- Rewrote the README with an **OS Compatibility & Hardware Requirements** table (Windows desktop + TUI, macOS 12+ M1–M4 and Intel CPU/MPS, Linux x86_64/arm64 CPU/CUDA, RAM 8 GB minimum / 16 GB recommended, GPU, disk space), a **Terminal TUI** install/usage section with real screenshots (`docs/screenshots/tui-wizard.png`, `docs/screenshots/tui-pro.png`), and License & Security links.
+- Extended `docs/ARCHITECTURE.md` and `docs/TROUBLESHOOTING.md` with the TUI architecture, persistence, cancel behavior, and a TUI troubleshooting section.
+- Added the TUI pytest run to `.github/workflows/windows-build-check.yml`, which keeps the existing desktop build checks unchanged.
+- `separate_stems.py` is unchanged (SHA-256 `9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E`) and is bundled into the TUI wheel from that exact file.
 
 ## [2.1.0] - 2026-12-22
 
@@ -74,6 +94,7 @@ All notable changes to StemStudio AI are listed here. The format follows [Keep a
 - Ed25519-signed auto-update support and `generate_signing_keys.py` for key generation.
 - PyInstaller `--onedir` packaging, per-user Inno Setup installer, and a tag-driven GitHub Actions release workflow that publishes the installer, `latest.json`, and `latest.json.sig`.
 
+[Terminal TUI 1.0.0]: https://github.com/mrchanchanppth-pixel/AWER/tree/main/stemstudio_tui
 [2.1.0]: https://github.com/mrchanchanppth-pixel/AWER/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/mrchanchanppth-pixel/AWER/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/mrchanchanppth-pixel/AWER/tree/v1.0.0

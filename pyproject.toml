@@ -1,0 +1,83 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "stemstudio-tui"
+version = "1.0.0"
+description = "StemStudio AI Terminal — cross-platform Textual TUI that wraps separate_stems.py"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+  { name = "mrchanchanppth-pixel (StemStudio AI)" },
+]
+keywords = ["stemstudio", "audio", "separation", "vocals", "guitar", "tui", "textual"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Console",
+  "Environment :: X11 Applications",
+  "Intended Audience :: End Users/Desktop",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Multimedia :: Sound/Audio",
+  "Topic :: Multimedia :: Video",
+]
+dependencies = [
+  "textual>=8.0,<9",
+  "psutil>=6.0",
+  "rich>=13.7",
+]
+
+[project.optional-dependencies]
+worker = [
+  "audio-separator[cpu]==0.49.1",
+  "numpy>=2.0",
+  "soundfile>=0.12",
+]
+dev = [
+  "pytest>=8.0",
+  "pytest-asyncio>=0.24",
+  "hatchling>=1.27",
+]
+
+[project.scripts]
+stemstudio = "stemstudio_tui.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/mrchanchanppth-pixel/AWER"
+Repository = "https://github.com/mrchanchanppth-pixel/AWER"
+Issues = "https://github.com/mrchanchanppth-pixel/AWER/issues"
+Security = "https://github.com/mrchanchanppth-pixel/AWER/blob/main/SECURITY.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["stemstudio_tui"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"separate_stems.py" = "stemstudio_tui/_bundled/separate_stems.py"
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/stemstudio_tui",
+  "/scripts/install.ps1",
+  "/scripts/install.sh",
+  "/separate_stems.py",
+  "/models.json",
+  "/README.md",
+  "/LICENSE",
+  "/SECURITY.md",
+  "/CHANGELOG.md",
+  "/pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+asyncio_default_fixture_loop_scope = "function"

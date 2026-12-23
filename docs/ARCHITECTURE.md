@@ -1,6 +1,6 @@
 # Architecture
 
-This document explains how StemStudio AI v2.1.0 is put together, how a separation job moves through the system, and where the important safety checks live. For the short version, see the [README](../README.md#architecture--how-it-works).
+This document explains how StemStudio AI is put together, how a separation job moves through the system, and where the important safety checks live. It covers the **Windows desktop app (v2.1.0)** and the **cross-platform Terminal TUI (stemstudio-tui 1.0.0)**, which share the same `separate_stems.py` DSP pipeline and model files. For the short version, see the [README](../README.md#architecture--how-it-works).
 
 ## Stack at a glance
 
@@ -8,9 +8,10 @@ This document explains how StemStudio AI v2.1.0 is put together, how a separatio
 | :-- | :-- | :-- |
 | Desktop UI | React 19, TypeScript, Vite, Tailwind CSS v4 | `src/App.tsx`, `src/player.tsx`, `src/components.tsx`, `src/styles.css` |
 | Desktop shell | Tauri v2, Rust | `src-tauri/src/main.rs`, `process.rs`, `settings.rs`, `updater.rs` |
+| Terminal TUI | Python 3.10+, Textual 8, Rich, psutil | `stemstudio_tui/`, `pyproject.toml` |
 | DSP | Python 3.12.10, audio-separator 0.49.1, FFmpeg | `separate_stems.py` |
 | Portable setup | Python bootstrapper | `bootstrap.py`, `runtime_bridge.py`, `hardware.py`, `models.json`, `requirements.txt` |
-| Installer | Inno Setup, per-user | `installer.iss`, `scripts/build-windows.ps1` |
+| Installers | Inno Setup (desktop), PowerShell + Bash (TUI) | `installer.iss`, `scripts/build-windows.ps1`, `scripts/install.ps1`, `scripts/install.sh` |
 | CI / releases | GitHub Actions | `.github/workflows/windows-build-check.yml`, `.github/workflows/build-windows.yml` |
 
 ## Runtime data flow
@@ -134,6 +135,36 @@ The pipeline:
 5. Applies a shared-gain safety ceiling at −0.5 dBFS.
 6. Writes 24-bit PCM WAV files and prints a JSON report with metrics, models, warnings, elapsed time, and output paths.
 
+### Terminal TUI (`stemstudio_tui/`)
+
+The TUI is a standalone Python package (`stemstudio-tui`, console script `stemstudio`) that runs on Windows, macOS 12+, and Linux. It invokes the same `separate_stems.py` as a subprocess; it does not reimplement any DSP logic.
+
+| Module | Responsibility |
+| :-- | :-- |
+| `cli.py` / `__main__.py` | Argument parsing (`input`, `--layout`, `--mode`, `--check`, `--version`) and environment diagnostics. |
+| `app.py` | `StemStudioApp` Textual app: layout switching, file selection, job lifecycle, cancel/retry, meter/clock timers, history and settings updates. |
+| `views.py` | `WizardView` (Simple Wizard) and `ProView` (Pro Dashboard), `UiSnapshot`, log rendering, and status helpers. |
+| `screens.py` | Modal screens: first-launch layout picker, Settings, History, Help. |
+| `browser.py` | Reusable `FileBrowser` widget and `FileBrowserScreen`, filtering the same seven media extensions as the desktop app. |
+| `worker.py` | `ProcessController` (streams stdout/stderr, parses `[PROGRESS]`, kills the process tree on cancel), `JobWorkspace`, command builder, report parser, collision-safe output copying. |
+| `paths.py` | Cross-platform config/models/work directories, desktop-install detection, shared-model inspection, worker Python/FFmpeg/DSP resolution, folder opening (`explorer` / `open` / `xdg-open`). |
+| `config.py` | Atomic `config.json` and `history.json` persistence (history capped at 50 entries). |
+| `theme.tcss` | Textual CSS for the top bar, both layouts, dialogs, browser, and scrollbars. |
+
+**Layouts.** On first launch the app shows a layout picker: `[1] Simple Wizard` or `[2] Pro Dashboard`. The choice is saved to `config.json`; `V` (or Settings) toggles it later. Both views stay mounted in a `ContentSwitcher` and render from one `UiSnapshot`, so switching layouts preserves state.
+
+**Worker resolution.** `resolve_worker_python()` checks, in order: `STEMSTUDIO_PYTHON`, the Windows Desktop app's portable runtime (`%LOCALAPPDATA%\StemStudioAI\python\python.exe`), then the current interpreter if it can import `audio_separator`, `numpy`, and `soundfile`. `find_ffmpeg()` checks `STEMSTUDIO_FFMPEG`, the Desktop app's bundled FFmpeg, then `PATH`. `resolve_dsp_script()` checks `STEMSTUDIO_DSP_SCRIPT`, the bundled copy in the wheel (`stemstudio_tui/_bundled/separate_stems.py`), the repository sibling, the Desktop app resources copy, then the current directory.
+
+**Job lifecycle (TUI).**
+
+1. `Ctrl+R` builds the command with the desktop Low/High flags (`--pre-gain-db -1.0 --stem-label guitar --dereverb --preserve-guitar`, plus `--keep-raw-vocals` when enabled) and starts `ProcessController`.
+2. The worker renders into `work/job-<id>/render` (scratch in `work/job-<id>/scratch`); the app polls stdout/stderr/progress events and updates progress, stage, ETA, elapsed time, CPU/RAM meters, and the Pro log.
+3. On success, the app parses the JSON report, copies outputs to the configured output folder with collision-safe names, records a History entry, and cleans the workspace when Auto-clean is on.
+4. On **Cancel** (or quit), the app signals cancellation, terminates the worker process tree (`taskkill /PID <pid> /T /F` on Windows; `os.killpg`/`psutil` child termination on macOS/Linux), waits for the worker to finish, removes the workspace and any partially copied outputs, keeps the input selected, and resets the main action to **Start Processing** for retry.
+5. On failure, the error is shown, outputs and workspace are cleaned, and the file stays selected for retry.
+
+**Shared models.** `inspect_models()` resolves the per-OS models folder (`%LOCALAPPDATA%\StemStudioAI\models`, `~/Library/Application Support/StemStudioAI/models`, or `~/.local/share/StemStudioAI/models`), counts required Low (3) and High (8) model files, and labels the state `✓ Reusing installed models` when the Desktop app is installed, `✓ Reusing existing shared models` when matching files exist, `Custom models folder ...` when `STEMSTUDIO_MODELS_DIR` is set, or `Models download on first run` on a fresh machine. The TUI never copies or deletes model files itself.
+
 ## Job lifecycle
 
 ### Setup
@@ -213,6 +244,9 @@ The output-folder button and the Settings models-folder button use the same logi
 | Job work folders | `%LOCALAPPDATA%\StemStudioAI\work\<job-id>` | Cleaned on success (if enabled), cancel, or failure. |
 | Default outputs | `%USERPROFILE%\Downloads\StemStudioAI` | WAV stems and saved copies. |
 | History | WebView `localStorage` key `stemstudio.history.v1` | Up to 50 completed runs; no file deletion. |
+| TUI config / history | `%APPDATA%\StemStudioAI\tui\` (Windows), `~/Library/Application Support/StemStudioAI/tui/` (macOS), `${XDG_CONFIG_HOME:-~/.config}/StemStudioAI/tui/` (Linux) | `config.json` and `history.json` (up to 50 runs), separate from desktop `settings.json`. |
+| TUI work folders | `%LOCALAPPDATA%\StemStudioAI\tui\work\` (Windows), `~/Library/Caches/StemStudioAI/tui/work/` (macOS), `${XDG_CACHE_HOME:-~/.cache}/StemStudioAI/tui/work/` (Linux) | `job-<id>/scratch` and `job-<id>/render`; cleaned on cancel/failure and after success when Auto-clean is on. |
+| TUI shared models | `%LOCALAPPDATA%\StemStudioAI\models\` (Windows, same as desktop); `~/Library/Application Support/StemStudioAI/models/` (macOS); `~/.local/share/StemStudioAI/models/` (Linux) | Reused when present; never overwritten by the installers. |
 
 ## Security and integrity
 
@@ -220,9 +254,11 @@ The output-folder button and the Settings models-folder button use the same logi
 - **CSP:** the production policy allows only self-hosted UI assets plus local `asset:` media for previews.
 - **Asset scope:** preview permission is granted per file, after validating that the file is an existing `.wav`.
 - **Process isolation:** Python runs in a Windows Job Object so cancel and app exit can terminate the child tree.
+- **TUI process safety:** the worker runs in its own process tree; cancel and quit kill the whole tree and remove temp/partial outputs. Worker commands are passed as argument lists (no shell), and filenames are never interpolated into shell strings.
 - **Installer verification:** the updater checks an Ed25519 signature over `latest.json` and then checks the installer's SHA-256 from that signed manifest.
-- **Secret handling:** `*.pem` is ignored by Git; the release workflow reads the private key from a GitHub secret and never writes it to an artifact.
-- **DSP integrity:** both CI workflows verify the `separate_stems.py` SHA-256 before building.
+- **TUI installers:** install into an isolated virtual environment, check Python/FFmpeg, and never write to the Desktop models/runtime folders. The shell installer validates OS and architecture before installing.
+- **Secret handling:** `*.pem` is ignored by Git; the release workflow reads the private key from a GitHub secret and never writes it to an artifact. See [`SECURITY.md`](../SECURITY.md) for the no-secrets policy and private reporting.
+- **DSP integrity:** both CI workflows verify the `separate_stems.py` SHA-256 before building, and the TUI wheel bundles that exact file.
 
 ## Build and release flow
 
@@ -232,7 +268,7 @@ The output-folder button and the Settings models-folder button use the same logi
 
 1. Install Node.js 20.19.0, Python 3.12, Rust, and Inno Setup.
 2. `npm ci` and `npm test`.
-3. Verify the DSP hash and compile `runtime_bridge.py`.
+3. Verify the DSP hash, compile `runtime_bridge.py`, install the TUI test dependencies (`pip install -e ".[dev]"`), and run `python -m pytest tests -q`.
 4. `cargo fmt --check`, `cargo check --locked`, `cargo test --locked`.
 5. Build the Windows installer and upload it as a workflow artifact.
 
@@ -259,8 +295,9 @@ The v2.1.0 release assets were verified after publication:
 
 ## Design boundaries
 
-- **One window, one job:** the app is a focused single-window desktop tool, not a queue or batch processor.
+- **One window, one job:** the desktop app is a focused single-window tool and the TUI runs one job at a time; neither is a batch queue.
 - **Two primary stems:** vocals and guitar/instrumental; raw vocals are an optional extra.
-- **Windows-first:** the installer, process isolation, Explorer integration, and path handling target Windows 10/11 x64.
-- **No GPU benchmark claim:** GPU acceleration is supported when detected, but only CPU-only timings are published because the test machine had no CUDA GPU.
-- **DSP is intentionally stable:** UI and desktop-shell changes must not silently alter `separate_stems.py`.
+- **Windows desktop, cross-platform TUI:** the desktop installer, Job Object isolation, and Explorer integration target Windows 10/11 x64. The Terminal TUI covers Windows, macOS 12+ (Apple Silicon M1–M4 and Intel), and Linux (x86_64 and arm64) with cross-platform process-tree cleanup and folder opening.
+- **Shared DSP:** the desktop app and TUI both shell out to `separate_stems.py`; neither contains a second DSP implementation.
+- **No GPU benchmark claim:** GPU acceleration is supported when detected, but only CPU-only timings are published because the test machine had no CUDA GPU. macOS MPS and Linux CUDA are supported through PyTorch when available but are not benchmarked here.
+- **DSP is intentionally stable:** UI, TUI, and desktop-shell changes must not silently alter `separate_stems.py`.

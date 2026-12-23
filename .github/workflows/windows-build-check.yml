@@ -33,6 +33,12 @@ jobs:
           $expected = "9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E"
           if ((Get-FileHash -Algorithm SHA256 -LiteralPath separate_stems.py).Hash -ne $expected) { throw "DSP file changed" }
           python -m py_compile runtime_bridge.py
+      - name: Test Terminal TUI
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          python -m pytest tests -q
       - name: Check frontend
         run: npm test
       - name: Check Rust

@@ -1,9 +1,9 @@
 # Troubleshooting & Recovery Guide
 
-This guide covers the problems people hit most often with StemStudio AI v2.1.0 and how to recover safely. For a shorter FAQ, see the [README](../README.md#troubleshooting--faq).
+This guide covers the problems people hit most often with **StemStudio AI v2.1.0 (Windows desktop app)** and **StemStudio AI Terminal 1.0.0 (`stemstudio` TUI on Windows, macOS, and Linux)** and how to recover safely. For a shorter FAQ, see the [README](../README.md#troubleshooting--faq). TUI-specific steps are in [section 11](#11-terminal-tui-windows-macos-linux).
 
 > [!TIP]
-> Most problems are fixed by **Settings → Repair Environment**. It re-checks the portable Python runtime, FFmpeg, packages, and Low models, and re-downloads only what is missing or empty.
+> Most desktop problems are fixed by **Settings → Repair Environment**. It re-checks the portable Python runtime, FFmpeg, packages, and Low models, and re-downloads only what is missing or empty. For the TUI, run `stemstudio --check` and re-run the installer.
 
 ## Quick checks
 
@@ -17,6 +17,8 @@ This guide covers the problems people hit most often with StemStudio AI v2.1.0 a
 | Process fails after High starts | Download of High models may have been interrupted; check disk space and run High again, or use Repair Environment. |
 | Stem preview will not play | The WAV may have been moved or deleted; use Open Folder to locate it or run separation again. |
 | Update check fails | Check internet access and try again later, or install the latest `StemStudioAI-Setup.exe` from Releases. |
+| `stemstudio: command not found` (TUI) | Open a new terminal after install, or run the installer's launcher path (`~/.local/bin/stemstudio` on macOS/Linux, `%LOCALAPPDATA%\StemStudioAI\tui-venv\Scripts\stemstudio.exe` on Windows). |
+| TUI says `NOT READY` | Run `stemstudio --check`; install FFmpeg or re-run `scripts/install.ps1` / `scripts/install.sh`. |
 
 ## 1. Install and launch
 
@@ -334,6 +336,8 @@ Good bug reports get fixed faster. Include:
 5. **The log** — click **Details** (or **Show Details** on setup), then **Copy Log**, and paste the text.
 6. **The exact error message** shown in the app.
 
+For the **Terminal TUI**, include the TUI version (`stemstudio --version`), your OS/architecture (for example macOS 14 Apple Silicon or Ubuntu 24.04 x86_64), the mode, and the full output of `stemstudio --check` plus any error shown in the Output & Log panel. Remove personal paths before posting.
+
 > [!WARNING]
 > Logs can contain full file paths and your Windows user name. Remove anything personal before posting publicly. Never post model files, `settings.json` containing private paths, or any signing keys or tokens.
 
@@ -366,4 +370,87 @@ By default in `%USERPROFILE%\Downloads\StemStudioAI`, unless you changed **Outpu
 No. There is no account and no telemetry.
 
 ### Can I use the code in my own project?
-No `LICENSE` file is currently included in the repository. All rights remain with the author until a license is added. Contact the repository owner first.
+Yes — StemStudio AI is free and open-source software under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`). See [`LICENSE`](../LICENSE). You may reuse, modify, and redistribute it, but derivative works and redistributions must stay open source under the same license and keep credit to `mrchanchanppth-pixel` / StemStudio AI. The software comes with no warranty.
+
+## 11. Terminal TUI (Windows, macOS, Linux)
+
+### `stemstudio` is not recognized / command not found
+
+- **Windows:** the installer adds `%LOCALAPPDATA%\StemStudioAI\tui-venv\Scripts` to your user `PATH`. Open a **new** PowerShell or CMD window, then run `stemstudio`. If you used `-NoPathUpdate` (or PATH was locked down), run the launcher directly:
+  ```powershell
+  & "$env:LOCALAPPDATA\StemStudioAI\tui-venv\Scripts\stemstudio.exe"
+  ```
+- **macOS / Linux:** the shell installer links `~/.local/bin/stemstudio`. If that folder is not on your `PATH`, add the line printed by the installer to `~/.zshrc` (macOS) or `~/.bashrc` (Linux):
+  ```bash
+  export PATH="$HOME/.local/bin:$PATH"
+  ```
+  Then open a new terminal or `source` the profile file. You can always run the launcher directly: `~/Library/Application Support/StemStudioAI/tui-venv/bin/stemstudio` (macOS) or `~/.local/share/StemStudioAI/tui-venv/bin/stemstudio` (Linux).
+
+### The installer stops on Python or FFmpeg
+
+- **Python 3.10+** is required (3.12 recommended). On Debian/Ubuntu also install `python3-venv`:
+  ```bash
+  sudo apt install python3 python3-venv ffmpeg
+  ```
+- **FFmpeg:** Windows `winget install --id Gyan.FFmpeg -e`; macOS `brew install ffmpeg`; Fedora `sudo dnf install ffmpeg`; Arch `sudo pacman -S ffmpeg`.
+- You can inspect what the installer would do without making changes: `scripts\install.ps1 -DryRun` (Windows) or `bash scripts/install.sh --dry-run` (macOS/Linux).
+- If you want to install Python/FFmpeg later, pass `-SkipFFmpegCheck` (Windows) or `--skip-ffmpeg-check` (macOS/Linux) — the TUI will start, but separation needs FFmpeg.
+
+### `stemstudio --check` says NOT FOUND / NOT READY
+
+Run `stemstudio --check`. It prints the active platform, config folder, models folder, models status, worker Python, FFmpeg, and DSP script. A worker is required to run a separation; if it says `NOT FOUND`:
+
+- On **Windows**, re-run `scripts/install.ps1` from the repository (or the one-line install) so the Desktop runtime or worker packages are installed.
+- On **macOS / Linux**, make sure worker dependencies are installed in the TUI venv:
+  ```bash
+  "<tui-venv>/bin/python" -m pip install "audio-separator[cpu]==0.49.1" "numpy>=2.0" "soundfile>=0.12"
+  ```
+  where `<tui-venv>` is `~/Library/Application Support/StemStudioAI/tui-venv` (macOS) or `~/.local/share/StemStudioAI/tui-venv` (Linux).
+- If you set environment overrides (`STEMSTUDIO_PYTHON`, `STEMSTUDIO_FFMPEG`, `STEMSTUDIO_DSP_SCRIPT`, `STEMSTUDIO_MODELS_DIR`, `STEMSTUDIO_CONFIG_DIR`, `STEMSTUDIO_WORK_DIR`), unset the broken one or point it at a valid path.
+
+### Where does the TUI keep models, config, history, and outputs?
+
+| Item | Windows | macOS | Linux |
+| :-- | :-- | :-- | :-- |
+| Shared models | `%LOCALAPPDATA%\StemStudioAI\models\` | `~/Library/Application Support/StemStudioAI/models/` | `~/.local/share/StemStudioAI/models/` |
+| TUI config + history | `%APPDATA%\StemStudioAI\tui\` | `~/Library/Application Support/StemStudioAI/tui/` | `${XDG_CONFIG_HOME:-~/.config}/StemStudioAI/tui/` |
+| TUI temp work | `%LOCALAPPDATA%\StemStudioAI\tui\work\` | `~/Library/Caches/StemStudioAI/tui/work/` | `${XDG_CACHE_HOME:-~/.cache}/StemStudioAI/tui/work/` |
+| Default outputs | `%USERPROFILE%\Downloads\StemStudioAI` | `~/Downloads/StemStudioAI` | `~/Downloads/StemStudioAI` |
+
+- `Models download on first run` is normal on a fresh machine. The Low models download first (~340.7 MB); the High models (~3.2 GB) download on the first High run.
+- If the Windows Desktop app is installed, the TUI shows `✓ Reusing installed models`, reads the same models folder, and reuses the Desktop runtime. Installing or updating the TUI never deletes those models.
+- To reset TUI settings, close the TUI and delete `config.json` in the TUI config folder. Your models, history, and outputs are separate.
+
+### Cancel and retry in the TUI
+
+Press **`Ctrl+R`** (or click **Cancel**) while a job is running. The TUI kills the worker process tree, removes the job's temp folder and any partially copied outputs, keeps your file selected, and shows **Processing cancelled**. The main button returns to **Start Processing** so you can retry right away, or switch Low/High first.
+
+If you quit while a job is running (`Q` or `Ctrl+Q`), the TUI also cancels the worker and cleans its temporary files.
+
+### TUI looks cramped, has no colors, or keys do not respond
+
+- Resize the terminal to at least **100 × 30** cells (120 × 36 is recommended). Very small terminals hide part of the panels.
+- Use a modern terminal with 256-color or truecolor support (Windows Terminal, iTerm2, macOS Terminal, GNOME Terminal, Konsole, Kitty, Alacritty, VS Code terminal).
+- If colors are missing, check whether `NO_COLOR=1` is set in your shell environment; the TUI respects it.
+- In the Pro Dashboard's Files panel, use `↑`/`↓` and `Enter` to open folders/files, `Backspace` to go up, or type a path in the path box and press `Enter`. Press `B` from either layout to open the full file browser. `Esc` closes dialogs.
+
+### macOS and Linux notes
+
+- **Apple Silicon (M1–M4, arm64):** installs use native arm64 wheels. PyTorch MPS acceleration is used when available; CPU always works.
+- **Intel Macs (x86_64):** supported from macOS 12+, but High runs are much slower on CPU.
+- **Linux CUDA:** the default installer uses a CPU-friendly setup. To try an NVIDIA GPU, install a CUDA-enabled PyTorch wheel inside the TUI virtual environment using the official PyTorch selector for your driver version, then restart `stemstudio`. CUDA is optional; CPU always works.
+- If launching the TUI fails with a missing terminal/raw-mode error, run it directly in an interactive terminal (not in a non-interactive script or CI log).
+
+### TUI reports a missing or broken DSP script
+
+The wheel bundles `separate_stems.py` at `stemstudio_tui/_bundled/separate_stems.py`. Its SHA-256 should always be `9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E`:
+
+```powershell
+Get-FileHash .\separate_stems.py -Algorithm SHA256   # Windows
+```
+
+```bash
+sha256sum separate_stems.py                          # macOS / Linux
+```
+
+If the file is missing from a source install, reinstall from a fresh clone. Do not edit the DSP file to work around environment problems; run `stemstudio --check` instead.

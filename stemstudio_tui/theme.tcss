@@ -1,0 +1,948 @@
+/* StemStudio AI Terminal — dark studio theme (Simple Wizard + Pro Dashboard). */
+
+Screen {
+    background: #0b0d10;
+    color: #e6edf3;
+    scrollbar-background: #0e1116;
+    scrollbar-color: #2b3644;
+    scrollbar-color-hover: #3d4a5c;
+    scrollbar-color-active: #2dd4bf;
+    scrollbar-corner-color: #0e1116;
+}
+
+/* ------------------------------------------------------------------ top bar */
+
+#topbar {
+    height: 1;
+    width: 1fr;
+    background: #12161c;
+    padding: 0 1;
+    align: left middle;
+}
+
+#topbar-logo {
+    width: auto;
+    height: 1;
+    padding: 0 1 0 0;
+}
+
+#topbar-tabs {
+    width: 1fr;
+    height: 1;
+    margin: 0 0 0 1;
+}
+
+.tab-btn {
+    height: 1;
+    min-width: 0;
+    width: auto;
+    border: none !important;
+    padding: 0 1;
+    margin: 0 1 0 0;
+    background: #12161c;
+    color: #93a0af;
+    text-style: bold;
+}
+
+.tab-btn:hover {
+    background: #1b222b;
+    color: #e6edf3;
+}
+
+.tab-btn:focus {
+    background: #1b222b;
+    color: #ffffff;
+    text-style: bold;
+}
+
+.tab-btn.-active {
+    background: #2dd4bf;
+    color: #06201d;
+    text-style: bold;
+}
+
+.tab-btn.-active:hover {
+    background: #5eead4;
+}
+
+.tab-btn.-active:focus {
+    background: #5eead4;
+    color: #06201d;
+}
+
+#topbar-right {
+    width: auto;
+    height: 1;
+    padding: 0 0 0 1;
+}
+
+#layout-switcher {
+    width: 1fr;
+    height: 1fr;
+}
+
+#keybar {
+    height: 1;
+    width: 1fr;
+    background: #12161c;
+    padding: 0 1;
+}
+
+/* ------------------------------------------------------------------ Simple Wizard */
+
+#wizard-view {
+    width: 1fr;
+    height: 1fr;
+    align: center middle;
+    padding: 1 2;
+}
+
+#wizard-card {
+    width: 90;
+    max-width: 96%;
+    height: auto;
+    max-height: 100%;
+    border: round #49515f;
+    background: #0e1116;
+    padding: 1 2;
+}
+
+.wiz-header {
+    height: 1;
+    width: 1fr;
+}
+
+.wiz-title {
+    width: 1fr;
+    height: 1;
+    color: #f3f6fa;
+    text-style: bold;
+}
+
+.wiz-version {
+    width: auto;
+    height: 1;
+    color: #e5484d;
+    text-style: bold;
+}
+
+.wiz-rule {
+    height: 1;
+    width: 1fr;
+    background: #262d36;
+    margin: 1 0 1 0;
+}
+
+.wiz-row {
+    height: 1;
+    width: 1fr;
+    background: #0e1116;
+    align: left middle;
+}
+
+#wiz-row-file.-active {
+    background: #2a181b;
+}
+
+.row-bar {
+    width: 1;
+    height: 1;
+    color: #2b323c;
+}
+
+.row-bar.-active {
+    color: #e5484d;
+}
+
+.row-label {
+    width: 13;
+    height: 1;
+    color: #c7d0da;
+    padding: 0 0 0 1;
+}
+
+.inline-btn {
+    height: 1 !important;
+    min-width: 0;
+    width: auto;
+    border: none !important;
+    padding: 0 1;
+    margin: 0;
+    background: #0e1116;
+    color: #b6c0cc;
+    text-style: bold;
+}
+
+.inline-btn:hover {
+    background: #1a212b;
+    color: #ffffff;
+}
+
+.inline-btn:focus {
+    background: #1a212b;
+    color: #ffffff;
+    text-style: bold;
+}
+
+.inline-btn:disabled {
+    color: #5f6a77;
+    background: #0e1116;
+    text-style: bold;
+}
+
+#wiz-row-file.-active .inline-btn {
+    background: #2a181b;
+}
+
+#wiz-row-file.-active .inline-btn:hover,
+#wiz-row-file.-active .inline-btn:focus {
+    background: #3a2024;
+}
+
+.browse-btn {
+    color: #e6edf3;
+}
+
+.mode-btn {
+    color: #8b98a8;
+}
+
+.mode-btn.mode-active {
+    color: #ffffff;
+    text-style: bold;
+}
+
+.file-name {
+    width: auto;
+    height: 1;
+    padding: 0 1;
+}
+
+.file-size {
+    width: auto;
+    height: 1;
+    color: #7d8896;
+}
+
+.row-desc {
+    width: 1fr;
+    height: 1;
+    color: #7d8896;
+    padding: 0 0 0 14;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+.lock-hint {
+    width: auto;
+    height: 1;
+    color: #f0b429;
+    padding: 0 0 0 1;
+    text-style: bold;
+}
+
+.output-path {
+    width: 1fr;
+    height: 1;
+    color: #e6edf3;
+    padding: 0 1;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+.wiz-options {
+    height: 1;
+    width: 1fr;
+    color: #7d8896;
+    margin: 1 0 0 0;
+    padding: 0 1;
+}
+
+.models-line {
+    height: 1;
+    width: 1fr;
+    margin: 1 0 0 0;
+    padding: 0 1;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+#wiz-progress-box {
+    height: auto;
+    width: 1fr;
+    margin: 1 0 0 0;
+    background: #12161c;
+    border: round #2b323c;
+    padding: 0 1;
+}
+
+#wiz-progress-box.-hidden {
+    display: none;
+}
+
+.wiz-progress-head {
+    height: 1;
+    width: 1fr;
+}
+
+.status-line {
+    width: 1fr;
+    height: 1;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+.timing {
+    width: auto;
+    height: 1;
+    color: #7d8896;
+}
+
+ProgressBar {
+    height: 1;
+    width: 1fr;
+    margin: 0;
+    background: transparent;
+}
+
+ProgressBar Bar {
+    width: 1fr;
+    height: 1;
+}
+
+ProgressBar Bar > .bar--bar {
+    color: #e5484d;
+    background: #1c222b;
+}
+
+ProgressBar Bar > .bar--complete {
+    color: #34d399;
+    background: #1c222b;
+}
+
+ProgressBar Bar > .bar--indeterminate {
+    color: #f0b429;
+    background: #1c222b;
+}
+
+#wiz-progress {
+    width: 1fr;
+    height: 1;
+    margin: 0;
+}
+
+.wiz-result {
+    height: auto;
+    max-height: 3;
+    width: 1fr;
+    margin: 1 0 0 0;
+    padding: 0 1;
+}
+
+.wiz-result.-hidden {
+    display: none;
+}
+
+.start-btn {
+    width: 100%;
+    height: 3;
+    min-width: 0;
+    border: none !important;
+    padding: 0 1;
+    margin: 1 0 1 0;
+    background: #e5484d;
+    color: #ffffff;
+    text-style: bold;
+}
+
+.start-btn:hover {
+    background: #f0585d;
+}
+
+.start-btn:focus {
+    background: #f0585d;
+    color: #ffffff;
+    text-style: bold;
+}
+
+.start-btn:disabled {
+    background: #3a2225;
+    color: #a58a8c;
+    text-style: bold;
+}
+
+.start-btn.-cancel {
+    background: #b45309;
+    color: #ffffff;
+}
+
+.start-btn.-cancel:hover,
+.start-btn.-cancel:focus {
+    background: #d97706;
+}
+
+.wiz-hints {
+    height: 1;
+    width: 1fr;
+    color: #7d8896;
+    text-align: center;
+    margin: 0;
+}
+
+/* ------------------------------------------------------------------ Pro Dashboard */
+
+#pro-view {
+    width: 1fr;
+    height: 1fr;
+    padding: 0 1;
+}
+
+#pro-grid {
+    layout: grid;
+    grid-size: 2 2;
+    grid-columns: 1fr 1fr;
+    grid-rows: 1fr 1fr;
+    grid-gutter: 0 1;
+    width: 1fr;
+    height: 1fr;
+}
+
+.panel {
+    width: 1fr;
+    height: 1fr;
+    border: round #3a4350;
+    background: #0e1116;
+    padding: 0 1;
+}
+
+.panel:focus-within {
+    border: round #52627a;
+}
+
+.panel-head {
+    height: 1;
+    width: 1fr;
+}
+
+.panel-title {
+    width: auto;
+    height: 1;
+    color: #e6edf3;
+    text-style: bold;
+}
+
+.panel-tag {
+    width: 1fr;
+    height: 1;
+    color: #7d8896;
+    text-align: right;
+}
+
+/* Files panel */
+
+#pro-browser {
+    height: 1fr;
+    width: 1fr;
+    background: #0e1116;
+}
+
+#pro-browser > #browser-path {
+    height: 1;
+    width: 1fr;
+    border: none !important;
+    padding: 0;
+    margin: 0;
+    background: #0e1116;
+    color: #7dd3fc;
+}
+
+#pro-browser > #browser-path:focus {
+    background: #141a22;
+    color: #bae6fd;
+}
+
+#pro-browser > #browser-hint {
+    height: 1;
+    color: #7d8896;
+    padding: 0;
+}
+
+#pro-browser > #browser-hint.-error {
+    color: #f87171;
+}
+
+#pro-browser OptionList {
+    height: 1fr;
+    width: 1fr;
+    border: none;
+    background: #0e1116;
+    padding: 0;
+    margin: 0;
+}
+
+#pro-browser OptionList > .option-list--option {
+    padding: 0;
+}
+
+#pro-browser OptionList > .option-list--option-highlighted {
+    background: #10262b;
+    color: #e6edf3;
+}
+
+#pro-browser OptionList:focus > .option-list--option-highlighted {
+    background: #16363d;
+    color: #ffffff;
+    text-style: bold;
+}
+
+#pro-browser OptionList > .option-list--option-hover {
+    background: #141b24;
+}
+
+#pro-selected-strip {
+    height: 1;
+    width: 1fr;
+    color: #7d8896;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+    background: #0e1116;
+}
+
+/* Process & Progress panel */
+
+.pro-line {
+    height: 1;
+    width: 1fr;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+#pro-quality-row {
+    height: 1;
+    width: 1fr;
+    align: left middle;
+}
+
+.pro-quality-label {
+    width: auto;
+    height: 1;
+    color: #b6c0cc;
+    padding: 0 1 0 0;
+}
+
+.pro-mode-btn {
+    padding: 0 1 0 0;
+    margin: 0 1 0 0;
+}
+
+.pro-desc {
+    height: 1;
+    width: 1fr;
+    color: #7d8896;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+.pro-status {
+    height: 1;
+    width: 1fr;
+    margin: 1 0 0 0;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+.pro-progress-label {
+    height: 1;
+    width: 1fr;
+    color: #b6c0cc;
+    margin: 0;
+}
+
+#pro-progress-row {
+    height: 1;
+    width: 1fr;
+    align: left middle;
+}
+
+#pro-progress {
+    width: 1fr;
+    height: 1;
+    margin: 0 1 0 0;
+}
+
+.pro-percent {
+    width: 5;
+    height: 1;
+    text-align: right;
+}
+
+.pro-timing {
+    height: 1;
+    width: 1fr;
+    color: #7d8896;
+    margin: 0 0 0 0;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+.pro-run-btn {
+    height: 3;
+    width: 100%;
+    margin: 1 0 0 0;
+}
+
+/* System Resources panel */
+
+.meter-line {
+    height: 1;
+    width: 1fr;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+.sys-line {
+    height: 1;
+    width: 1fr;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+#pro-models-line {
+    margin: 1 0 0 0;
+}
+
+#pro-output-line {
+    margin: 1 0 0 0;
+}
+
+/* Output & Log panel */
+
+#pro-outputs {
+    height: auto;
+    max-height: 6;
+    width: 1fr;
+    margin: 0 0 1 0;
+}
+
+#pro-log {
+    height: 1fr;
+    width: 1fr;
+    background: #0b0e12;
+    border: none;
+    padding: 0 1;
+    color: #b6c0cc;
+    scrollbar-size-vertical: 1;
+}
+
+/* ------------------------------------------------------------------ modal dialogs */
+
+ModalScreen {
+    align: center middle;
+    background: #05070a 78%;
+}
+
+.dialog {
+    width: 78;
+    max-width: 96%;
+    height: auto;
+    max-height: 92%;
+    background: #0e1116;
+    border: round #4a5361;
+    padding: 1 2;
+}
+
+.dialog-head {
+    height: 1;
+    width: 1fr;
+}
+
+.dialog-title {
+    width: 1fr;
+    height: 1;
+    color: #f3f6fa;
+    text-style: bold;
+}
+
+.dialog-version {
+    width: auto;
+    height: 1;
+    color: #e5484d;
+    text-style: bold;
+}
+
+.dialog-subtitle {
+    height: auto;
+    width: 1fr;
+    color: #b6c0cc;
+    margin: 0 0 1 0;
+}
+
+.dialog OptionList {
+    height: auto;
+    max-height: 12;
+    width: 1fr;
+    background: #0b0e12;
+    border: round #2b323c;
+    padding: 0 1;
+}
+
+.dialog OptionList:focus {
+    border: round #2dd4bf;
+    background: #0b0e12;
+}
+
+.dialog OptionList > .option-list--option {
+    padding: 0 1;
+}
+
+.dialog OptionList > .option-list--option-highlighted {
+    background: #16363d;
+    color: #e6edf3;
+}
+
+.dialog OptionList:focus > .option-list--option-highlighted {
+    background: #1d444b;
+    color: #ffffff;
+    text-style: bold;
+}
+
+.layout-dialog {
+    width: 80;
+}
+
+#layout-options {
+    height: auto;
+    max-height: 6;
+}
+
+.layout-detail {
+    height: auto;
+    width: 1fr;
+    color: #b6c0cc;
+    margin: 1 0 0 0;
+}
+
+.layout-models {
+    height: auto;
+    width: 1fr;
+    margin: 1 0 0 0;
+}
+
+.dialog-hints {
+    height: 1;
+    width: 1fr;
+    color: #7d8896;
+    text-align: center;
+    margin: 1 0 0 0;
+}
+
+/* File browser modal (shared by Simple Wizard browse) */
+
+.browser-dialog OptionList {
+    border: none !important;
+    background: #0b0e12;
+    padding: 0 1;
+}
+
+.browser-dialog OptionList:focus {
+    border: none !important;
+    background: #0b0e12;
+}
+
+.browser-dialog OptionList > .option-list--option {
+    padding: 0 1;
+}
+
+.browser-dialog OptionList > .option-list--option-highlighted {
+    background: #16363d;
+    color: #e6edf3;
+}
+
+.browser-dialog OptionList:focus > .option-list--option-highlighted {
+    background: #1d444b;
+    color: #ffffff;
+}
+
+/* Settings */
+
+.settings-dialog {
+    width: 82;
+    height: auto;
+    max-height: 92%;
+}
+
+.field-label {
+    height: 1;
+    width: 1fr;
+    color: #2dd4bf;
+    text-style: bold;
+    margin: 1 0 0 0;
+}
+
+.settings-row {
+    height: 1;
+    width: 1fr;
+    align: left middle;
+    margin: 0;
+}
+
+.option-pill {
+    margin: 0 1 0 0;
+}
+
+.option-pill.mode-active {
+    color: #2dd4bf;
+    text-style: bold;
+}
+
+#set-output {
+    height: 1;
+    width: 1fr;
+    border: none !important;
+    padding: 0 1;
+    margin: 0;
+    background: #0b0e12;
+    color: #e6edf3;
+}
+
+#set-output:focus {
+    background: #141d27;
+    border: none !important;
+}
+
+.field-hint {
+    height: auto;
+    width: 1fr;
+    color: #7d8896;
+}
+
+.setting-name {
+    width: 1fr;
+    height: 1;
+    color: #dbe3ec;
+}
+
+.toggle-btn {
+    margin: 0;
+}
+
+.toggle-btn.toggle-on {
+    color: #34d399;
+    text-style: bold;
+}
+
+.settings-models {
+    height: auto;
+    width: 1fr;
+    color: #b6c0cc;
+}
+
+.settings-path {
+    width: 1fr;
+    height: 1;
+    color: #7d8896;
+    padding: 0 1;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+.dialog-error {
+    height: auto;
+    width: 1fr;
+    color: #f87171;
+    margin: 1 0 0 0;
+}
+
+.dialog-actions {
+    height: 3;
+    width: 1fr;
+    margin: 1 0 0 0;
+    align: right middle;
+}
+
+.dialog-actions Button {
+    height: 3 !important;
+    min-width: 10;
+    border: none !important;
+    padding: 0 1;
+    margin: 0 0 0 1;
+    text-style: bold;
+}
+
+.dialog-save {
+    background: #2dd4bf;
+    color: #06201d;
+}
+
+.dialog-save:hover,
+.dialog-save:focus {
+    background: #5eead4;
+    color: #06201d;
+    text-style: bold;
+}
+
+.dialog-cancel {
+    background: #1a212b;
+    color: #dbe3ec;
+}
+
+.dialog-cancel:hover,
+.dialog-cancel:focus {
+    background: #263241;
+    color: #ffffff;
+    text-style: bold;
+}
+
+/* History */
+
+.history-dialog {
+    width: 98;
+    max-width: 96%;
+    height: 80%;
+    max-height: 90%;
+}
+
+.hist-count {
+    width: auto;
+    height: 1;
+    color: #7d8896;
+    margin: 0 1;
+}
+
+#hist-body {
+    height: 1fr;
+    width: 1fr;
+    margin: 1 0 0 0;
+}
+
+#hist-list {
+    width: 42;
+    height: 1fr;
+    max-height: 100%;
+    margin: 0 1 0 0;
+}
+
+#hist-detail-wrap {
+    width: 1fr;
+    height: 1fr;
+    background: #0b0e12;
+    border: round #2b323c;
+    padding: 0 1;
+}
+
+.hist-detail {
+    height: auto;
+    width: 1fr;
+}
+
+/* Help */
+
+.help-dialog {
+    width: 88;
+}
+
+.help-body {
+    height: auto;
+    width: 1fr;
+    margin: 1 0 0 0;
+}
