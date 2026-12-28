@@ -3,7 +3,7 @@ param([switch]$SkipBuild)
 $ErrorActionPreference = "Stop"
 Push-Location (Join-Path $PSScriptRoot "..")
 try {
-    $expected = "9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E"
+    $expected = "135A40F0A726CAEB169F44BFC0080A598F549C143D16EDD73656D82796CE61E9"
     $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath "backend\separate_stems.py").Hash
     if ($actual -ne $expected) { throw "backend\separate_stems.py differs from the required version." }
     $version = (Get-Content -Raw -LiteralPath "VERSION").Trim()

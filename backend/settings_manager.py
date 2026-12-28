@@ -34,7 +34,7 @@ class AppSettings:
     auto_clean_work: bool = True
     keep_raw_vocals: bool = False
     mdx_overlap: float = 0.25
-    roformer_overlap: int = 4
+    roformer_overlap: int = 8
     mode: str = "low"  # "low" | "high"
     dry_vocals: bool = True
     preserve_guitar: bool = True
@@ -76,7 +76,7 @@ def _clamp_mdx_overlap(value: Any, default: float = 0.25) -> float:
     return round(f, 3)
 
 
-def _clamp_roformer_overlap(value: Any, default: int = 4) -> int:
+def _clamp_roformer_overlap(value: Any, default: int = 8) -> int:
     try:
         i = int(round(float(value)))
     except (TypeError, ValueError):
@@ -109,7 +109,7 @@ def _sanitize_dict(raw: Dict[str, Any]) -> AppSettings:
         auto_clean_work=bool(raw.get("auto_clean_work", True)),
         keep_raw_vocals=bool(raw.get("keep_raw_vocals", False)),
         mdx_overlap=_clamp_mdx_overlap(raw.get("mdx_overlap", 0.25)),
-        roformer_overlap=_clamp_roformer_overlap(raw.get("roformer_overlap", 4)),
+        roformer_overlap=_clamp_roformer_overlap(raw.get("roformer_overlap", 8)),
         mode=mode,
         dry_vocals=bool(raw.get("dry_vocals", True)),
         preserve_guitar=bool(raw.get("preserve_guitar", True)),

@@ -1,6 +1,6 @@
 # Architecture
 
-This document explains how StemStudio AI is put together, how a separation job moves through the system, and where the important safety checks live. It covers the **Windows desktop app (v2.1.0)** and the **cross-platform Terminal TUI (stemstudio-tui 1.0.0)**, which share the same `separate_stems.py` DSP pipeline and model files. For the short version, see the [README](../README.md#architecture--how-it-works).
+This document explains how StemStudio AI is put together, how a separation job moves through the system, and where the important safety checks live. It covers the **Windows desktop app (v2.2.0)** and the **cross-platform Terminal TUI (stemstudio-tui 1.0.0)**, which share the same `separate_stems.py` DSP pipeline and model files. For the short version, see the [README](../README.md#architecture--how-it-works).
 
 ## Stack at a glance
 
@@ -9,7 +9,7 @@ This document explains how StemStudio AI is put together, how a separation job m
 | Desktop UI | React 19, TypeScript, Vite, Tailwind CSS v4 | `src/App.tsx`, `src/player.tsx`, `src/components.tsx`, `src/styles.css` |
 | Desktop shell | Tauri v2, Rust | `src-tauri/src/main.rs`, `process.rs`, `settings.rs`, `updater.rs` |
 | Terminal TUI | Python 3.10+, Textual 8, Rich, psutil | `stemstudio_tui/`, `pyproject.toml` |
-| DSP | Python 3.12.10, audio-separator 0.49.1, FFmpeg | `backend/separate_stems.py` |
+| DSP | Python 3.12.10, audio-separator 0.49.2, FFmpeg | `backend/separate_stems.py` |
 | Portable setup | Python bootstrapper | `backend/bootstrap.py`, `backend/runtime_bridge.py`, `backend/hardware.py`, `backend/models.json`, `backend/requirements.txt` |
 | Installers | Inno Setup (desktop), PowerShell + Bash (TUI) | `scripts/installer.iss`, `scripts/build-windows.ps1`, `scripts/install.ps1`, `scripts/install.sh` |
 | CI / releases | GitHub Actions | `.github/workflows/windows-build-check.yml`, `.github/workflows/build-windows.yml` |
@@ -118,10 +118,10 @@ Downloads are resumable using `.part` files and support mirror URLs from `backen
 
 **`backend/hardware.py`** detects an NVIDIA CUDA GPU via `nvidia-smi`, falls back to Windows display adapters, reads the CPU name, and reads physical RAM with `GlobalMemoryStatusEx`. It also decides whether `audio-separator[cpu]` or `audio-separator[gpu]` is installed.
 
-**`backend/separate_stems.py`** is the DSP pipeline and is intentionally unchanged in v2.1.0. Its CI-protected SHA-256 is:
+**`backend/separate_stems.py`** is the DSP pipeline. In v2.2.0 it runs the Studio Max direct ensembles in High mode. Its CI-protected SHA-256 is:
 
 ```text
-9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E
+135A40F0A726CAEB169F44BFC0080A598F549C143D16EDD73656D82796CE61E9
 ```
 
 The pipeline:
@@ -129,8 +129,8 @@ The pipeline:
 1. Extracts a 44.1 kHz stereo WAV with FFmpeg.
 2. Applies shared pre-gain normalization to −1.0 dBFS.
 3. Runs the selected engine:
-   - **Low / MDX:** `UVR-MDX-NET-Inst_HQ_3.onnx` plus `UVR-MDX-NET-Voc_FT.onnx`; vocals are a 50/50 ensemble, guitar is the direct bleed-free instrumental.
-   - **High / RoFormer:** BS-RoFormer plus Mel-Band RoFormer; guitar is derived by subtraction, then passed through the bleed suppressor.
+   - **Low / MDX:** `UVR-MDX-NET-Inst_HQ_4.onnx` plus `UVR-MDX-NET-Voc_FT.onnx`; vocals are a 50/50 ensemble, guitar is the direct bleed-free instrumental.
+   - **High / RoFormer (Studio Max):** vocals from `bs_roformer_vocals_revive_v2_unwa.ckpt` + `mel_band_roformer_kim_ft2_bleedless_unwa.ckpt` (min-FFT ensemble, primary-model fallback); instrumental from `mel_band_roformer_instrumental_fv7z_gabox.ckpt` + `bs_roformer_instrumental_resurrection_unwa.ckpt` (max-spec ensemble; `orig_pre - raw_vocals` only if both direct models fail).
 4. Optionally applies DeReverb to vocals only.
 5. Applies a shared-gain safety ceiling at −0.5 dBFS.
 6. Writes 24-bit PCM WAV files and prints a JSON report with metrics, models, warnings, elapsed time, and output paths.
@@ -163,7 +163,7 @@ The TUI is a standalone Python package (`stemstudio-tui`, console script `stemst
 4. On **Cancel** (or quit), the app signals cancellation, terminates the worker process tree (`taskkill /PID <pid> /T /F` on Windows; `os.killpg`/`psutil` child termination on macOS/Linux), waits for the worker to finish, removes the workspace and any partially copied outputs, keeps the input selected, and resets the main action to **Start Processing** for retry.
 5. On failure, the error is shown, outputs and workspace are cleaned, and the file stays selected for retry.
 
-**Shared models.** `inspect_models()` resolves the per-OS models folder (`%LOCALAPPDATA%\StemStudioAI\models`, `~/Library/Application Support/StemStudioAI/models`, or `~/.local/share/StemStudioAI/models`), counts required Low (3) and High (8) model files, and labels the state `✓ Reusing installed models` when the Desktop app is installed, `✓ Reusing existing shared models` when matching files exist, `Custom models folder ...` when `STEMSTUDIO_MODELS_DIR` is set, or `Models download on first run` on a fresh machine. The TUI never copies or deletes model files itself.
+**Shared models.** `inspect_models()` resolves the per-OS models folder (`%LOCALAPPDATA%\StemStudioAI\models`, `~/Library/Application Support/StemStudioAI/models`, or `~/.local/share/StemStudioAI/models`), counts required Low (3) and High (10) model files, and labels the state `✓ Reusing installed models` when the Desktop app is installed, `✓ Reusing existing shared models` when matching files exist, `Custom models folder ...` when `STEMSTUDIO_MODELS_DIR` is set, or `Models download on first run` on a fresh machine. The TUI never copies or deletes model files itself.
 
 ## Job lifecycle
 

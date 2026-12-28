@@ -1,6 +1,6 @@
 # Troubleshooting & Recovery Guide
 
-This guide covers the problems people hit most often with **StemStudio AI v2.1.0 (Windows desktop app)** and **StemStudio AI Terminal 1.0.0 (`stemstudio` TUI on Windows, macOS, and Linux)** and how to recover safely. For a shorter FAQ, see the [README](../README.md#troubleshooting--faq). TUI-specific steps are in [section 11](#11-terminal-tui-windows-macos-linux).
+This guide covers the problems people hit most often with **StemStudio AI v2.2.0 (Windows desktop app)** and **StemStudio AI Terminal 1.0.0 (`stemstudio` TUI on Windows, macOS, and Linux)** and how to recover safely. For a shorter FAQ, see the [README](../README.md#troubleshooting--faq). TUI-specific steps are in [section 11](#11-terminal-tui-windows-macos-linux).
 
 > [!TIP]
 > Most desktop problems are fixed by **Settings → Repair Environment**. It re-checks the portable Python runtime, FFmpeg, packages, and Low models, and re-downloads only what is missing or empty. For the TUI, run `stemstudio --check` and re-run the installer.
@@ -69,7 +69,7 @@ On first launch, the app prepares a portable environment in `%LOCALAPPDATA%\Stem
 1. Portable Python 3.12.10.
 2. FFmpeg and FFprobe.
 3. Pinned Python packages from `backend/requirements.txt`.
-4. Low models (about 340.7 MB).
+4. Low models (about 333.3 MB).
 5. A verification step (Python imports and FFmpeg) that writes `setup_complete.json` only when it passes.
 
 ### Setup is stuck or slow
@@ -235,7 +235,7 @@ Use **Settings → Repair Environment**. It checks that each required file exist
 
 ### High models do not download
 
-High models (about 3,222 MB total) are not part of first-run setup. They download automatically on the first **High** run.
+High models (about 3.4 GB total, 3,417 MB) are not part of first-run setup. They download automatically on the first **High** run.
 
 - Make sure you have at least 4 GB free on the drive holding `%LOCALAPPDATA%`.
 - Keep the app open while High models download; the progress bar shows the current step.
@@ -265,7 +265,7 @@ See the README's [Models Folder & Manual Model Updates](../README.md#models-fold
 ### "Check for Updates" does nothing or fails
 
 - The check needs internet access to GitHub Releases.
-- If it says **"You are up to date (v2.1.0)."**, no newer release is published.
+- If it says **"You are up to date (v2.2.0)."**, no newer release is published.
 - If the check errors, try again later or download the latest installer manually from Releases and run it over the current install.
 
 ### The updater rejects a release
@@ -329,7 +329,7 @@ Choose **No** to keep `%LOCALAPPDATA%\StemStudioAI` (models, runtime, settings).
 
 Good bug reports get fixed faster. Include:
 
-1. **App version** — shown at the bottom of Settings (for example `StemStudio AI · v2.1.0`).
+1. **App version** — shown at the bottom of Settings (for example `StemStudio AI · v2.2.0`).
 2. **Windows version** and your CPU/GPU/RAM (the Compute Device row in Settings shows a short summary).
 3. **Mode** used: Low or High.
 4. **What you did** — format of the input file, roughly how long it is, and the steps you took.
@@ -358,7 +358,7 @@ No. Audio is processed by a local Python process on your PC. There is no cloud u
 Start with **Low**. It is much faster. Choose **High** for final exports and when you want cleaner guitar bleed removal and can wait.
 
 ### Why is High called "bleedless"?
-High uses BS-RoFormer and Mel-Band RoFormer to separate vocals, derives the guitar by subtraction, then runs a dedicated bleed suppressor on the guitar stem.
+High uses direct Studio Max RoFormer ensembles: Revive V2 + Kim FT2 Bleedless for vocals and Fv7z Gabox + Instrumental Resurrection for guitar, with vocal-only DeReverb. Phase subtraction is only an emergency fallback if both direct instrumental models fail to load.
 
 ### Can I batch-process a folder?
 No. StemStudio AI processes one file at a time. This keeps memory use predictable and Cancel simple.
@@ -403,7 +403,7 @@ Run `stemstudio --check`. It prints the active platform, config folder, models f
 - On **Windows**, re-run `scripts/install.ps1` from the repository (or the one-line install) so the Desktop runtime or worker packages are installed.
 - On **macOS / Linux**, make sure worker dependencies are installed in the TUI venv:
   ```bash
-  "<tui-venv>/bin/python" -m pip install "audio-separator[cpu]==0.49.1" "audioread==3.1.0" "numpy>=2.0" "soundfile>=0.12"
+  "<tui-venv>/bin/python" -m pip install "audio-separator[cpu]==0.49.2" "audioread==3.1.0" "numpy>=2.0" "soundfile>=0.12"
   ```
   where `<tui-venv>` is `~/Library/Application Support/StemStudioAI/tui-venv` (macOS) or `~/.local/share/StemStudioAI/tui-venv` (Linux).
 - If you set environment overrides (`STEMSTUDIO_PYTHON`, `STEMSTUDIO_FFMPEG`, `STEMSTUDIO_DSP_SCRIPT`, `STEMSTUDIO_MODELS_DIR`, `STEMSTUDIO_CONFIG_DIR`, `STEMSTUDIO_WORK_DIR`), unset the broken one or point it at a valid path.
@@ -417,7 +417,7 @@ Run `stemstudio --check`. It prints the active platform, config folder, models f
 | TUI temp work | `%LOCALAPPDATA%\StemStudioAI\tui\work\` | `~/Library/Caches/StemStudioAI/tui/work/` | `${XDG_CACHE_HOME:-~/.cache}/StemStudioAI/tui/work/` |
 | Default outputs | `%USERPROFILE%\Downloads\StemStudioAI` | `~/Downloads/StemStudioAI` | `~/Downloads/StemStudioAI` |
 
-- `Models download on first run` is normal on a fresh machine. The Low models download first (~340.7 MB); the High models (~3.2 GB) download on the first High run.
+- `Models download on first run` is normal on a fresh machine. The Low models download first (~333.3 MB); the High models (~3.4 GB) download on the first High run.
 - If the Windows Desktop app is installed, the TUI shows `✓ Reusing installed models`, reads the same models folder, and reuses the Desktop runtime. Installing or updating the TUI never deletes those models.
 - To reset TUI settings, close the TUI and delete `config.json` in the TUI config folder. Your models, history, and outputs are separate.
 
@@ -443,7 +443,7 @@ If you quit while a job is running (`Q` or `Ctrl+Q`), the TUI also cancels the w
 
 ### TUI reports a missing or broken DSP script
 
-The wheel bundles `separate_stems.py` at `stemstudio_tui/_bundled/separate_stems.py`. Its SHA-256 should always be `9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E`:
+The wheel bundles `separate_stems.py` at `stemstudio_tui/_bundled/separate_stems.py`. Its SHA-256 should always be `135A40F0A726CAEB169F44BFC0080A598F549C143D16EDD73656D82796CE61E9`:
 
 ```powershell
 Get-FileHash .\backend\separate_stems.py -Algorithm SHA256   # Windows

@@ -142,9 +142,9 @@ def test_inspect_models_reuses_desktop_models_on_windows(tmp_path):
     assert status.desktop_installed is True
     assert status.path_exists is True
     assert status.low_present == 3 and status.low_total == 3 and status.low_ready
-    assert status.high_present == 8 and status.high_total == 8 and status.high_ready
+    assert status.high_present == 10 and status.high_total == 10 and status.high_ready
     assert status.label == "✓ Reusing installed models"
-    assert "Low 3/3" in status.detail and "High 8/8" in status.detail
+    assert "Low 3/3" in status.detail and "High 10/10" in status.detail
 
 
 def test_inspect_models_desktop_installed_even_before_first_download(tmp_path):
@@ -193,11 +193,11 @@ def test_model_status_detail_and_ready_flags(tmp_path):
         low_present=3,
         low_total=3,
         high_present=4,
-        high_total=8,
+        high_total=10,
         label="x",
     )
     assert status.low_ready and not status.high_ready
-    assert status.detail == "Low 3/3 files · High 4/8 files"
+    assert status.detail == "Low 3/3 files · High 4/10 files"
 
 
 # ------------------------------------------------------------------ worker / ffmpeg / dsp resolution

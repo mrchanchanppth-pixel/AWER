@@ -6,7 +6,7 @@
 
 Local AI vocal & guitar stem separator for Windows, macOS, and Linux.
 
-![Release](https://img.shields.io/badge/Release-v2.1.0-e53935?style=flat-square)
+![Release](https://img.shields.io/badge/Release-v2.2.0-e53935?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows11&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-12%2B-000000?style=flat-square&logo=apple&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-x86__64%20%7C%20arm64-FCC624?style=flat-square&logo=linux&logoColor=black)
@@ -55,7 +55,7 @@ stemstudio
 ## Key Features
 
 - **Local & private** — zero audio uploads.
-- **Two modes** — `Low` (fast CPU) and `High` (RoFormer quality).
+- **Two modes** — `Low` (fast CPU) and `High` (Studio Max RoFormer quality).
 - **Built-in waveform preview**, history, and safe cancel.
 - **Clean themes** — `Dark | System | Light`.
 - **Signed auto-updates** preserving models & downloads.
@@ -65,7 +65,7 @@ stemstudio
 | Mode | RAM | Best For |
 | :-- | :-- | :-- |
 | **Low (MDX)** | 8 GB | Fast CPU runs |
-| **High (RoFormer)** | 16 GB | Best quality |
+| **High (Studio Max RoFormer)** | 16 GB | Best quality |
 
 *NVIDIA GPU (CUDA) supported; CPU works everywhere.*
 
@@ -74,7 +74,9 @@ stemstudio
 
 <br />
 
-**v2.1.0 installer SHA-256** (`StemStudioAI-Setup.exe`)
+**Installer SHA-256** (`StemStudioAI-Setup.exe`)
+
+Use the `sha256` value in the signed `latest.json` published with the GitHub Release for your version (v2.2.0 or newer). The v2.1.0 installer hash was:
 
 ```text
 5a43ee9015b8e2fe4aa416a50eebe182c19e1560245774358b410b74ec99602c

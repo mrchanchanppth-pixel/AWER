@@ -16,17 +16,17 @@
   "tiers": {
     "low": {
       "label": "Low (Default CPU-Friendly)",
-      "description": "Fast ONNX MDX-Net 50/50 vocal ensemble + VR vocal DeReverb",
+      "description": "Fast ONNX MDX-Net Inst HQ 4 + Voc FT 50/50 vocal ensemble + VR vocal DeReverb",
       "download_on_setup": true,
-      "approx_total_mb": 340.7,
+      "approx_total_mb": 333.3,
       "models": [
         {
-          "filename": "UVR-MDX-NET-Inst_HQ_3.onnx",
-          "label": "MDX-Net Inst HQ 3",
+          "filename": "UVR-MDX-NET-Inst_HQ_4.onnx",
+          "label": "MDX-Net Inst HQ 4",
           "role": "Primary bleed-free guitar & vocal split",
-          "approx_mb": 63.7,
+          "approx_mb": 56.3,
           "required_files": [
-            "UVR-MDX-NET-Inst_HQ_3.onnx"
+            "UVR-MDX-NET-Inst_HQ_4.onnx"
           ]
         },
         {
@@ -51,44 +51,54 @@
     },
     "high": {
       "label": "High (Studio Max RoFormer)",
-      "description": "BS-RoFormer + Mel-Band RoFormer + Bleed Suppressor + DeReverb RoFormer",
+      "description": "Studio Max direct ensembles: Revive V2 + Kim FT2 Bleedless vocals (min-FFT), Fv7z + Resurrection instrumentals (max-spec), DeReverb anvuew",
       "download_on_setup": false,
-      "approx_total_mb": 3222.1,
+      "approx_total_mb": 3417.0,
       "models": [
         {
-          "filename": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
-          "label": "BS-RoFormer 1297",
-          "role": "High-SDR vocal separation",
+          "filename": "bs_roformer_vocals_revive_v2_unwa.ckpt",
+          "label": "BS-RoFormer Vocals Revive V2 (unwa)",
+          "role": "Primary Applio/RVC-ready vocal model (minimal bleed)",
           "approx_mb": 609.7,
           "required_files": [
-            "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
-            "model_bs_roformer_ep_317_sdr_12.9755.yaml"
+            "bs_roformer_vocals_revive_v2_unwa.ckpt",
+            "config_bs_roformer_vocals_revive_unwa.yaml"
           ]
         },
         {
-          "filename": "vocals_mel_band_roformer.ckpt",
-          "label": "Mel-Band RoFormer Vocals",
-          "role": "Ensemble vocal partner",
+          "filename": "mel_band_roformer_kim_ft2_bleedless_unwa.ckpt",
+          "label": "Mel-Band RoFormer Kim FT2 Bleedless (unwa)",
+          "role": "Vocal ensemble partner (min-FFT bleedless combine)",
           "approx_mb": 870.8,
           "required_files": [
-            "vocals_mel_band_roformer.ckpt",
-            "vocals_mel_band_roformer.yaml"
+            "mel_band_roformer_kim_ft2_bleedless_unwa.ckpt",
+            "config_mel_band_roformer_kim_ft_unwa.yaml"
           ]
         },
         {
-          "filename": "mel_band_roformer_bleed_suppressor_v1.ckpt",
-          "label": "Mel-Band Bleed Suppressor V1",
-          "role": "Residual bleed removal on guitar stem",
-          "approx_mb": 870.8,
+          "filename": "mel_band_roformer_instrumental_fv7z_gabox.ckpt",
+          "label": "Mel-Band RoFormer Instrumental Fv7z (Gabox)",
+          "role": "Direct bleed-free guitar/instrumental model",
+          "approx_mb": 870.7,
           "required_files": [
-            "mel_band_roformer_bleed_suppressor_v1.ckpt",
-            "config_mel_band_roformer_bleed_suppressor_v1.yaml"
+            "mel_band_roformer_instrumental_fv7z_gabox.ckpt",
+            "config_mel_band_roformer_instrumental_gabox.yaml"
+          ]
+        },
+        {
+          "filename": "bs_roformer_instrumental_resurrection_unwa.ckpt",
+          "label": "BS-RoFormer Instrumental Resurrection (unwa)",
+          "role": "Instrumental ensemble partner (max-spec combine)",
+          "approx_mb": 195.0,
+          "required_files": [
+            "bs_roformer_instrumental_resurrection_unwa.ckpt",
+            "config_bs_roformer_instrumental_resurrection_unwa.yaml"
           ]
         },
         {
           "filename": "dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
           "label": "Mel-Band DeReverb (anvuew)",
-          "role": "High-precision vocal DeReverb",
+          "role": "High-precision vocal-only DeReverb (never touches guitar)",
           "approx_mb": 870.8,
           "required_files": [
             "dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",

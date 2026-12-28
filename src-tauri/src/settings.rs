@@ -45,7 +45,7 @@ impl Default for Settings {
             preserve_guitar: true,
             dry_vocals: true,
             mdx_overlap: 0.25,
-            roformer_overlap: 4,
+            roformer_overlap: 8,
             auto_check_updates: true,
         }
     }

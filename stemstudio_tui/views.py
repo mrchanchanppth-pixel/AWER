@@ -100,13 +100,13 @@ def mode_title(mode: str) -> str:
 
 def quality_desc(mode: str) -> str:
     if mode == "high":
-        return "RoFormer ensemble + bleed suppression · best quality"
+        return "Studio Max RoFormer ensembles · best quality"
     return "MDX-Net dual ensemble · fast CPU-friendly"
 
 
 def model_line(mode: str) -> str:
     if mode == "high":
-        return "Model: BS-RoFormer + Mel-Band ensemble (High)"
+        return "Model: Revive V2 + Kim FT2 · Fv7z + Resurrection (High)"
     return "Model: MDX-Net dual ensemble (Low)"
 
 

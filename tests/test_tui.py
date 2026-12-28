@@ -414,7 +414,7 @@ def test_high_mode_keep_raw_vocals_uses_desktop_flags(app_env, monkeypatch):
             assert value("--engine") == "roformer"
             assert value("--mode") == "bleedless"
             assert value("--dereverb-engine") == "roformer"
-            assert value("--overlap") == "4"
+            assert value("--overlap") == "8"
             assert value("--pre-gain-db") == "-1.0"
             assert value("--stem-label") == "guitar"
             assert "--mdx-overlap" not in argv
@@ -522,8 +522,8 @@ def test_pro_dashboard_run_and_panels(app_env, monkeypatch):
         path_exists=True,
         low_present=3,
         low_total=3,
-        high_present=8,
-        high_total=8,
+        high_present=10,
+        high_total=10,
         label="✓ Reusing installed models",
     )
 
@@ -538,7 +538,7 @@ def test_pro_dashboard_run_and_panels(app_env, monkeypatch):
             # Shared models label in both Pro's system panel and the Wizard card.
             assert "✓ Reusing installed models" in str(pro.query_one("#pro-models-line", Static).render())
             detail = str(pro.query_one("#pro-models-detail", Static).render())
-            assert "Low 3/3" in detail and "High 8/8" in detail
+            assert "Low 3/3" in detail and "High 10/10" in detail
             assert "✓ Reusing installed models" in str(
                 app.query_one(WizardView).query_one("#wiz-models-line", Static).render()
             )
@@ -796,7 +796,7 @@ def test_shared_models_detection_and_desktop_label_via_env(monkeypatch, tmp_path
             pro = app.query_one(ProView)
             assert "✓ Reusing installed models" in str(pro.query_one("#pro-models-line", Static).render())
             detail = str(pro.query_one("#pro-models-detail", Static).render())
-            assert "Low 3/3" in detail and "High 8/8" in detail
+            assert "Low 3/3" in detail and "High 10/10" in detail
 
     asyncio.run(scenario())
 

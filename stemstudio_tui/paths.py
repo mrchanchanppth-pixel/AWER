@@ -30,19 +30,21 @@ SUPPORTED_EXTENSIONS: tuple[str, ...] = (
     ".m4a",
 )
 
-# Required files from models.json. Low = MDX + VR DeReverb; High = RoFormer set.
+# Required files from models.json. Low = MDX + VR DeReverb; High = Studio Max ensembles.
 LOW_MODEL_FILES: tuple[str, ...] = (
-    "UVR-MDX-NET-Inst_HQ_3.onnx",
+    "UVR-MDX-NET-Inst_HQ_4.onnx",
     "UVR-MDX-NET-Voc_FT.onnx",
     "UVR-DeEcho-DeReverb.pth",
 )
 HIGH_MODEL_FILES: tuple[str, ...] = (
-    "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
-    "model_bs_roformer_ep_317_sdr_12.9755.yaml",
-    "vocals_mel_band_roformer.ckpt",
-    "vocals_mel_band_roformer.yaml",
-    "mel_band_roformer_bleed_suppressor_v1.ckpt",
-    "config_mel_band_roformer_bleed_suppressor_v1.yaml",
+    "bs_roformer_vocals_revive_v2_unwa.ckpt",
+    "config_bs_roformer_vocals_revive_unwa.yaml",
+    "mel_band_roformer_kim_ft2_bleedless_unwa.ckpt",
+    "config_mel_band_roformer_kim_ft_unwa.yaml",
+    "mel_band_roformer_instrumental_fv7z_gabox.ckpt",
+    "config_mel_band_roformer_instrumental_gabox.yaml",
+    "bs_roformer_instrumental_resurrection_unwa.ckpt",
+    "config_bs_roformer_instrumental_resurrection_unwa.yaml",
     "dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt",
     "dereverb_mel_band_roformer_anvuew.yaml",
 )

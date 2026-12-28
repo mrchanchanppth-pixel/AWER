@@ -47,7 +47,7 @@ def test_quality_args_match_desktop_app():
         "--engine", "mdx", "--mode", "ensemble", "--dereverb-engine", "vr", "--mdx-overlap", "0.25",
     ]
     assert HIGH_QUALITY_ARGS == [
-        "--engine", "roformer", "--mode", "bleedless", "--dereverb-engine", "roformer", "--overlap", "4",
+        "--engine", "roformer", "--mode", "bleedless", "--dereverb-engine", "roformer", "--overlap", "8",
     ]
     assert quality_args("low") == LOW_QUALITY_ARGS
     assert quality_args("high") == HIGH_QUALITY_ARGS
@@ -90,7 +90,7 @@ def test_build_separation_command_low_and_high(tmp_path):
     assert high[high.index("--engine") + 1] == "roformer"
     assert high[high.index("--mode") + 1] == "bleedless"
     assert high[high.index("--dereverb-engine") + 1] == "roformer"
-    assert high[high.index("--overlap") + 1] == "4"
+    assert high[high.index("--overlap") + 1] == "8"
     assert "--keep-raw-vocals" in high
     assert "--mdx-overlap" not in high
 

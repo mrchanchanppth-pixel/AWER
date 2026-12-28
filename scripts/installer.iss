@@ -1,6 +1,6 @@
 ; StemStudio AI — per-user Windows installer
 #ifndef AppVersion
-  #define AppVersion "2.1.0"
+  #define AppVersion "2.2.0"
 #endif
 
 [Setup]

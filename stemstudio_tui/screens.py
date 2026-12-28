@@ -497,7 +497,7 @@ class HelpScreen(ModalScreen[None]):
                 body.append(description + "\n", style=SOFT)
             body.append("\nLow vs High\n", style=f"bold {TEXT}")
             body.append("Low  · fast MDX-Net dual ensemble + VR DeReverb (CPU-friendly)\n", style=MUTED)
-            body.append("High · BS-RoFormer + Mel-Band RoFormer + bleed suppression (best quality)\n", style=MUTED)
+            body.append("High · Studio Max RoFormer ensembles: Revive V2 + Kim FT2 vocals, Fv7z + Resurrection instrumental (best quality)\n", style=MUTED)
             body.append("\nCancel → Start Processing\n", style=f"bold {TEXT}")
             body.append("Cancel kills the worker process tree, removes temporary files, and keeps your file selected so you can retry.\n", style=MUTED)
             yield Static(body, id="help-body", classes="help-body")

@@ -30,7 +30,7 @@ jobs:
       - name: Check Python adapter and DSP file
         shell: pwsh
         run: |
-          $expected = "9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E"
+          $expected = "135A40F0A726CAEB169F44BFC0080A598F549C143D16EDD73656D82796CE61E9"
           if ((Get-FileHash -Algorithm SHA256 -LiteralPath backend/separate_stems.py).Hash -ne $expected) { throw "DSP file changed" }
           python -m py_compile backend/runtime_bridge.py
       - name: Test Terminal TUI

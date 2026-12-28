@@ -23,7 +23,7 @@ vi.mock("./bridge", async importOriginal => ({
 const settings = {
   appearance: "dark", output_dir: "C:\\Users\\test\\Downloads\\StemStudioAI", compute_device: "auto",
   auto_clean_work: true, keep_raw_vocals: false, mode: "low", preserve_guitar: true,
-  dry_vocals: true, mdx_overlap: .25, roformer_overlap: 4, auto_check_updates: true,
+  dry_vocals: true, mdx_overlap: .25, roformer_overlap: 8, auto_check_updates: true,
 };
 const outputFiles = [
   { kind: "vocals" as const, path: "C:\\v.wav", name: "v.wav" },
@@ -220,7 +220,7 @@ describe("desktop workflow", () => {
 
   it("persists appearance, checks for updates, and closes Settings with Escape", async () => {
     mock.api.checkUpdates.mockResolvedValueOnce(null); // startup check
-    mock.api.checkUpdates.mockResolvedValueOnce({ version: "2.1.0", notes: "Fixes" }); // manual check
+    mock.api.checkUpdates.mockResolvedValueOnce({ version: "2.3.0", notes: "Fixes" }); // manual check
     render(<App />);
     await screen.findByRole("button", { name: "Start Processing" });
     await waitFor(() => expect(mock.api.checkUpdates).toHaveBeenCalledTimes(1));
@@ -229,7 +229,7 @@ describe("desktop workflow", () => {
     await waitFor(() => expect(mock.api.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ appearance: "light" })));
     expect(document.documentElement.dataset.theme).toBe("light");
     fireEvent.click(screen.getByRole("button", { name: "Check for Updates" }));
-    await screen.findByText(/2\.1\.0 is available/);
+    await screen.findByText(/2\.3\.0 is available/);
     expect(screen.getByRole("button", { name: "Update Now" })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();

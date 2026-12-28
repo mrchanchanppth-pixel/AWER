@@ -3,20 +3,25 @@
 Studio-grade 2-stem audio separator optimized for TikTok acoustic guitar covers,
 Applio/RVC voice conversion, and CapCut mixing.
 
-Default CPU-fast, zero-vocal-bleed pipeline (`--engine mdx`):
+Default CPU-friendly pipeline (`--engine mdx`, Low quality):
 1. Extract lossless 44.1kHz stereo WAV via ffmpeg + acoustic profiling.
 2. Shared pre-gain normalization to -1.0 dBFS before neural inference.
 3. Dual ONNX MDX-Net separation:
    - `UVR-MDX-NET-Voc_FT.onnx` (Vocals)
-   - `UVR-MDX-NET-Inst_HQ_3.onnx` (both Vocals + direct bleed-free Instrumental)
-   Vocals = 0.5 * Voc_FT + 0.5 * Inst_HQ_3_Vocals
-   Guitar = direct Inst_HQ_3 Instrumental (preserves fret squeaks/slides/body knocks
+   - `UVR-MDX-NET-Inst_HQ_4.onnx` (both Vocals + direct bleed-free Instrumental)
+   Vocals = 0.5 * Voc_FT + 0.5 * Inst_HQ_4_Vocals
+   Guitar = direct Inst_HQ_4 Instrumental (preserves fret squeaks/slides/body knocks
             with zero vocal ghost bleed).
 4. Optional Applio-ready DeReverb strictly on vocals (never touching guitar).
 5. Shared-gain 24-bit WAV export + automated QA verification report.
 
-Optional GPU pipeline (`--engine roformer`):
-- Uses BS-RoFormer + Mel-Band RoFormer ensemble (slower on 2-core CPU).
+Studio Max pipeline (`--engine roformer`, High quality, GPU recommended):
+- Vocals: BS-RoFormer Vocals Revive V2 + Mel-Band RoFormer Kim FT2 Bleedless
+  combined with the min-FFT ensemble (falls back to Revive V2 if the partner fails).
+- Instrumental: Mel-Band RoFormer Instrumental Fv7z + BS-RoFormer Instrumental
+  Resurrection combined with the UVR max-spec ensemble (direct bleed-free guitar;
+  phase subtraction is only an emergency fallback if both direct models fail).
+- DeReverb: Mel-Band RoFormer DeReverb (anvuew) applied strictly to vocals.
 """
 
 import argparse
@@ -30,18 +35,35 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-# Fast ONNX MDX-Net models (CPU-friendly, ~2 min total on 45s audio)
+# Fast ONNX MDX-Net models (CPU-friendly, Low quality)
 MDX_VOC_FT_MODEL = "UVR-MDX-NET-Voc_FT.onnx"
-MDX_INST_HQ3_MODEL = "UVR-MDX-NET-Inst_HQ_3.onnx"
+MDX_INST_HQ4_MODEL = "UVR-MDX-NET-Inst_HQ_4.onnx"
 
-# Optional RoFormer models (recommended only when GPU is available)
-BS_ROFORMER_MODEL = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
-MEL_ROFORMER_MODEL = "vocals_mel_band_roformer.ckpt"
+# Studio Max RoFormer ensembles (High quality) — names and YAML configs verified
+# against audio-separator==0.49.2's built-in model registry and checksums.
+ROFORMER_VOCAL_MODELS = (
+    "bs_roformer_vocals_revive_v2_unwa.ckpt",
+    "mel_band_roformer_kim_ft2_bleedless_unwa.ckpt",
+)
+ROFORMER_VOCAL_PRIMARY_MODEL = ROFORMER_VOCAL_MODELS[0]
+ROFORMER_VOCAL_ENSEMBLE_ALGORITHM = "min_fft"  # matches 0.49.2 "vocal_clean" preset
+
+ROFORMER_INSTRUMENTAL_MODELS = (
+    "mel_band_roformer_instrumental_fv7z_gabox.ckpt",
+    "bs_roformer_instrumental_resurrection_unwa.ckpt",
+)
+ROFORMER_INSTRUMENTAL_ENSEMBLE_ALGORITHM = "uvr_max_spec"  # matches "instrumental_clean"
+
+# Single-model fallbacks when the full instrumental ensemble cannot be loaded.
+# Each model's primary (target) stem name differs in its verified YAML config.
+ROFORMER_INSTRUMENTAL_FALLBACKS = (
+    ("mel_band_roformer_instrumental_fv7z_gabox.ckpt", "Instrumental"),
+    ("bs_roformer_instrumental_resurrection_unwa.ckpt", "other"),
+)
 
 # DeReverb models (applied strictly to vocals, never guitar)
 DEREVERB_VR_MODEL = "UVR-DeEcho-DeReverb.pth"
 DEREVERB_ROFORMER_MODEL = "dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt"
-BLEED_SUPPRESSOR_MODEL = "mel_band_roformer_bleed_suppressor_v1.ckpt"
 
 
 def emit_progress(percent: int, message: str) -> None:
@@ -104,13 +126,14 @@ def match_length(arr: np.ndarray, target_len: int) -> np.ndarray:
 
 def run_separator_single(
     input_wav: Path,
-    model_name: str,
+    model_name: str | list[str],
     out_dir: Path,
     mdx_overlap: float = 0.25,
-    mdxc_overlap: int = 4,
+    mdxc_overlap: int = 8,
     single_stem: str | None = None,
     enable_denoise: bool = False,
     model_dir: Path | None = None,
+    ensemble_algorithm: str | None = None,
 ) -> list[Path]:
     from audio_separator.separator import Separator
 
@@ -148,6 +171,8 @@ def run_separator_single(
             "high_end_process": False,
         },
     )
+    if ensemble_algorithm is not None:
+        sep_kwargs["ensemble_algorithm"] = ensemble_algorithm
     if model_dir is not None:
         model_dir.mkdir(parents=True, exist_ok=True)
         sep_kwargs["model_file_dir"] = str(model_dir)
@@ -164,12 +189,146 @@ def run_separator_single(
     return resolved
 
 
+def _compact_label(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", text.lower())
+
+
 def pick_stem_file(files: list[Path], keywords: tuple[str, ...]) -> Path:
+    """Pick the stem whose explicit `_(Stem)` marker matches; never match suffixes.
+
+    Ensembles can legitimately include words like "instrumental" in both the stem
+    marker and the generated filename suffix, so markers are checked first.
+    """
+    markers: list[tuple[Path, str]] = []
     for f in files:
-        name = f.name.lower()
-        if any(kw in name for kw in keywords):
-            return f
+        match = re.search(r"_\(([^)]+)\)", f.name)
+        markers.append((f, _compact_label(match.group(1)) if match else ""))
+    for kw in keywords:
+        compact_kw = _compact_label(kw)
+        if not compact_kw:
+            continue
+        for f, marker in markers:
+            if marker and compact_kw in marker:
+                return f
+    for kw in keywords:
+        for f in files:
+            if kw.lower() in f.name.lower():
+                return f
     return files[0]
+
+
+def _read_stem(path: Path, target_len: int) -> np.ndarray:
+    audio, _ = sf.read(str(path), dtype="float64", always_2d=True)
+    return match_length(audio, target_len)
+
+
+def separate_high_vocals(
+    pre_wav: Path,
+    target_len: int,
+    work_dir: Path,
+    *,
+    overlap: int,
+    enable_denoise: bool,
+    model_dir: Path | None,
+    models_used: list[str],
+    warnings: list[str],
+) -> np.ndarray:
+    """Run the Studio Max vocal ensemble with a graceful primary-model fallback."""
+    primary = ROFORMER_VOCAL_PRIMARY_MODEL
+    emit_progress(18, "Separating vocals (Revive V2 + Kim FT2 ensemble)...")
+    try:
+        files = run_separator_single(
+            pre_wav,
+            list(ROFORMER_VOCAL_MODELS),
+            work_dir / "03_vocals_studio_ensemble",
+            mdxc_overlap=overlap,
+            single_stem="Vocals",
+            enable_denoise=enable_denoise,
+            model_dir=model_dir,
+            ensemble_algorithm=ROFORMER_VOCAL_ENSEMBLE_ALGORITHM,
+        )
+        vocals = _read_stem(pick_stem_file(files, ("vocal",)), target_len)
+        models_used.extend(ROFORMER_VOCAL_MODELS)
+        return vocals
+    except Exception as exc:
+        warnings.append(
+            f"Studio vocal ensemble unavailable ({exc}); fell back to primary {primary}."
+        )
+
+    emit_progress(24, f"Separating vocals ({primary} only)...")
+    files = run_separator_single(
+        pre_wav,
+        primary,
+        work_dir / "03_vocals_primary",
+        mdxc_overlap=overlap,
+        single_stem="Vocals",
+        enable_denoise=enable_denoise,
+        model_dir=model_dir,
+    )
+    vocals = _read_stem(pick_stem_file(files, ("vocal",)), target_len)
+    models_used.append(primary)
+    return vocals
+
+
+def separate_high_instrumental(
+    pre_wav: Path,
+    target_len: int,
+    orig_pre: np.ndarray,
+    raw_vocals: np.ndarray,
+    work_dir: Path,
+    *,
+    overlap: int,
+    enable_denoise: bool,
+    model_dir: Path | None,
+    models_used: list[str],
+    warnings: list[str],
+) -> np.ndarray:
+    """Run the direct Studio Max instrumental ensemble (never subtract by default)."""
+    emit_progress(42, "Separating instrumental (Fv7z + Resurrection ensemble)...")
+    try:
+        files = run_separator_single(
+            pre_wav,
+            list(ROFORMER_INSTRUMENTAL_MODELS),
+            work_dir / "04_instrumental_studio_ensemble",
+            mdxc_overlap=overlap,
+            single_stem=None,
+            enable_denoise=enable_denoise,
+            model_dir=model_dir,
+            ensemble_algorithm=ROFORMER_INSTRUMENTAL_ENSEMBLE_ALGORITHM,
+        )
+        guitar = _read_stem(pick_stem_file(files, ("instrumental",)), target_len)
+        models_used.extend(ROFORMER_INSTRUMENTAL_MODELS)
+        return guitar
+    except Exception as exc:
+        warnings.append(
+            f"Studio instrumental ensemble unavailable ({exc}); trying direct single models."
+        )
+
+    for index, (model_name, single_stem) in enumerate(ROFORMER_INSTRUMENTAL_FALLBACKS):
+        emit_progress(48 + index * 4, f"Separating instrumental ({model_name})...")
+        try:
+            files = run_separator_single(
+                pre_wav,
+                model_name,
+                work_dir / f"04_instrumental_fallback_{index}",
+                mdxc_overlap=overlap,
+                single_stem=single_stem,
+                enable_denoise=enable_denoise,
+                model_dir=model_dir,
+            )
+            guitar = _read_stem(
+                pick_stem_file(files, ("instrumental", "other")), target_len
+            )
+            models_used.append(model_name)
+            warnings.append(f"Used direct instrumental fallback {model_name}.")
+            return guitar
+        except Exception as exc:
+            warnings.append(f"Instrumental model {model_name} unavailable ({exc}).")
+
+    warnings.append(
+        "Both direct instrumental models failed; fell back to orig_pre - raw_vocals."
+    )
+    return match_length(orig_pre - raw_vocals, target_len)
 
 
 def main() -> None:
@@ -230,8 +389,8 @@ def main() -> None:
     parser.add_argument(
         "--overlap",
         type=int,
-        default=4,
-        help="MDXC overlap factor for roformer engine (default: 4)",
+        default=8,
+        help="MDXC overlap factor for roformer engine (default: 8)",
     )
     parser.add_argument(
         "--pre-gain-db",
@@ -296,13 +455,13 @@ def main() -> None:
 
     # Step 3: Neural Stem Separation
     if args.engine == "mdx":
-        # Direct dual-stem Inst_HQ_3 gives bleed-free guitar + clean vocals
-        emit_progress(15, "Loading model (Inst_HQ_3)...")
-        inst_dir = work_dir / "03_mdx_inst_hq3"
-        emit_progress(22, "Separating stems (Inst_HQ_3)...")
+        # Direct dual-stem Inst_HQ_4 gives bleed-free guitar + clean vocals
+        emit_progress(15, "Loading model (Inst_HQ_4)...")
+        inst_dir = work_dir / "03_mdx_inst_hq4"
+        emit_progress(22, "Separating stems (Inst_HQ_4)...")
         inst_files = run_separator_single(
             pre_wav,
-            MDX_INST_HQ3_MODEL,
+            MDX_INST_HQ4_MODEL,
             inst_dir,
             mdx_overlap=args.mdx_overlap,
             single_stem=None,
@@ -311,102 +470,56 @@ def main() -> None:
         )
         inst_guitar_path = pick_stem_file(inst_files, ("instrumental",))
         inst_vocal_path = pick_stem_file(inst_files, ("vocal",))
-        guitar, _ = sf.read(str(inst_guitar_path), dtype="float64", always_2d=True)
-        guitar = match_length(guitar, orig_pre.shape[0])
-        inst_vocals, _ = sf.read(str(inst_vocal_path), dtype="float64", always_2d=True)
-        inst_vocals = match_length(inst_vocals, orig_pre.shape[0])
-        models_used.append(MDX_INST_HQ3_MODEL)
+        guitar = _read_stem(inst_guitar_path, orig_pre.shape[0])
+        inst_vocals = _read_stem(inst_vocal_path, orig_pre.shape[0])
+        models_used.append(MDX_INST_HQ4_MODEL)
 
         if args.mode in ("ensemble", "bleedless"):
             emit_progress(50, "Loading model (Voc_FT)...")
-            voc_dir = work_dir / "04_mdx_voc_ft"
             emit_progress(56, "Separating vocals (Voc_FT)...")
             voc_files = run_separator_single(
                 pre_wav,
                 MDX_VOC_FT_MODEL,
-                voc_dir,
+                work_dir / "04_mdx_voc_ft",
                 mdx_overlap=args.mdx_overlap,
                 single_stem="Vocals",
                 enable_denoise=enable_denoise,
                 model_dir=model_dir,
             )
             voc_ft_path = pick_stem_file(voc_files, ("vocal",))
-            voc_ft, _ = sf.read(str(voc_ft_path), dtype="float64", always_2d=True)
-            voc_ft = match_length(voc_ft, orig_pre.shape[0])
+            voc_ft = _read_stem(voc_ft_path, orig_pre.shape[0])
             models_used.append(MDX_VOC_FT_MODEL)
             raw_vocals = 0.5 * voc_ft + 0.5 * inst_vocals
         else:
             raw_vocals = inst_vocals
     else:
-        # Optional RoFormer engine (best on GPU)
-        emit_progress(15, "Loading model (BS-RoFormer)...")
-        bs_dir = work_dir / "03_bs_roformer"
-        emit_progress(20, "Separating stems (BS-RoFormer)...")
-        bs_files = run_separator_single(
+        # Studio Max RoFormer engine: both stems are produced directly by their
+        # own studio ensembles (no guitar-by-phase-subtraction).
+        emit_progress(15, "Loading vocal ensemble (Revive V2 + Kim FT2)...")
+        raw_vocals = separate_high_vocals(
             pre_wav,
-            BS_ROFORMER_MODEL,
-            bs_dir,
-            mdxc_overlap=args.overlap,
-            single_stem="Vocals",
+            orig_pre.shape[0],
+            work_dir,
+            overlap=args.overlap,
             enable_denoise=enable_denoise,
             model_dir=model_dir,
+            models_used=models_used,
+            warnings=warnings,
         )
-        bs_vocal_path = pick_stem_file(bs_files, ("vocal",))
-        bs_vocals, _ = sf.read(str(bs_vocal_path), dtype="float64", always_2d=True)
-        bs_vocals = match_length(bs_vocals, orig_pre.shape[0])
-        models_used.append(BS_ROFORMER_MODEL)
 
-        if args.mode in ("ensemble", "bleedless"):
-            emit_progress(42, "Loading model (Mel-Band RoFormer)...")
-            mel_dir = work_dir / "04_mel_roformer"
-            try:
-                emit_progress(48, "Separating stems (Mel-Band RoFormer)...")
-                mel_files = run_separator_single(
-                    pre_wav,
-                    MEL_ROFORMER_MODEL,
-                    mel_dir,
-                    mdxc_overlap=args.overlap,
-                    single_stem="Vocals",
-                    enable_denoise=enable_denoise,
-                    model_dir=model_dir,
-                )
-                mel_vocal_path = pick_stem_file(mel_files, ("vocal",))
-                mel_vocals, _ = sf.read(str(mel_vocal_path), dtype="float64", always_2d=True)
-                mel_vocals = match_length(mel_vocals, orig_pre.shape[0])
-                models_used.append(MEL_ROFORMER_MODEL)
-                raw_vocals = 0.5 * bs_vocals + 0.5 * mel_vocals
-            except Exception as exc:
-                warnings.append(
-                    f"Mel-Band RoFormer unavailable ({exc}); fell back to single BS-RoFormer."
-                )
-                raw_vocals = bs_vocals
-        else:
-            raw_vocals = bs_vocals
-
-        guitar = orig_pre - raw_vocals
-
-    # Optional extreme bleed suppression on guitar ONLY when --mode bleedless is requested
-    if args.mode == "bleedless" and args.engine == "roformer":
-        emit_progress(68, "Suppressing guitar bleed...")
-        guitar_tmp = work_dir / "05_guitar_pre_bleed.wav"
-        sf.write(str(guitar_tmp), guitar.astype(np.float32), sr, subtype="FLOAT")
-        bleed_dir = work_dir / "06_bleed_suppressor"
-        try:
-            bleed_files = run_separator_single(
-                guitar_tmp,
-                BLEED_SUPPRESSOR_MODEL,
-                bleed_dir,
-                mdxc_overlap=args.overlap,
-                single_stem="Instrumental",
-                enable_denoise=enable_denoise,
-                model_dir=model_dir,
-            )
-            clean_g_path = pick_stem_file(bleed_files, ("instrumental", "no_bleed"))
-            guitar_clean, _ = sf.read(str(clean_g_path), dtype="float64", always_2d=True)
-            guitar = match_length(guitar_clean, orig_pre.shape[0])
-            models_used.append(BLEED_SUPPRESSOR_MODEL)
-        except Exception as exc:
-            warnings.append(f"Bleed suppressor unavailable ({exc}); kept exact inverted guitar.")
+        emit_progress(40, "Loading instrumental ensemble (Fv7z + Resurrection)...")
+        guitar = separate_high_instrumental(
+            pre_wav,
+            orig_pre.shape[0],
+            orig_pre,
+            raw_vocals,
+            work_dir,
+            overlap=args.overlap,
+            enable_denoise=enable_denoise,
+            model_dir=model_dir,
+            models_used=models_used,
+            warnings=warnings,
+        )
 
     # Step 4: Optional Applio-ready DeReverb strictly on Vocals (never on Guitar)
     final_vocals = raw_vocals

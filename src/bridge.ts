@@ -1,6 +1,6 @@
 import { Channel, convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 
-export const APP_VERSION = "2.1.0";
+export const APP_VERSION = "2.2.0";
 export type Appearance = "dark" | "system" | "light";
 export type Quality = "low" | "high";
 export interface Settings {

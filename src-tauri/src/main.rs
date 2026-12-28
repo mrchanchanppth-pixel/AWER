@@ -1204,7 +1204,7 @@ mod tests {
                     "--dereverb-engine",
                     "roformer",
                     "--overlap",
-                    "4",
+                    "8",
                 ],
             ),
         ] {

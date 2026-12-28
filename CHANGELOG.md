@@ -1,6 +1,17 @@
 # Changelog
 
-All notable changes to StemStudio AI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). The Windows desktop app stays at **v2.1.0**; the new cross-platform Terminal TUI is versioned separately as **stemstudio-tui 1.0.0**.
+All notable changes to StemStudio AI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). The Windows desktop app is **v2.2.0**; the cross-platform Terminal TUI is versioned separately as **stemstudio-tui 1.0.0**.
+
+## [2.2.0] - 2026-12-28
+
+### Changed
+
+- **Studio Max High mode** — direct RoFormer ensembles replace phase subtraction: vocals from `bs_roformer_vocals_revive_v2_unwa.ckpt` + `mel_band_roformer_kim_ft2_bleedless_unwa.ckpt` (min-FFT, graceful fallback to the primary), guitar/instrumental from `mel_band_roformer_instrumental_fv7z_gabox.ckpt` + `bs_roformer_instrumental_resurrection_unwa.ckpt` (max-spec; `orig_pre - raw_vocals` only if both direct models fail), and vocals-only DeReverb via `dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt`.
+- **Low mode** — replaced `UVR-MDX-NET-Inst_HQ_3.onnx` with `UVR-MDX-NET-Inst_HQ_4.onnx`; kept the `UVR-MDX-NET-Voc_FT.onnx` 50/50 vocal ensemble and vocals-only `UVR-DeEcho-DeReverb.pth`.
+- **High overlap 8** — raised `--overlap` from 4 to 8 across the DSP CLI, Tauri desktop app, Terminal TUI, and Colab/Codespaces worker flags.
+- **audio-separator 0.49.2** — pinned in `requirements.txt`, `pyproject.toml`, `scripts/install.sh`, `scripts/install.ps1`, and `colab/StemStudioAI_Colab.ipynb`; `audioread==3.1.0` stays pinned and unused legacy packages (`customtkinter`, `pillow`, `tkinterdnd2`, `sounddevice`) were removed from `requirements.txt`.
+- **Models manifest** — `models.json` and TUI model checks now list the 3 Low files (about 333.3 MB) and 10 High files (5 checkpoints + 5 YAML configs, about 3417.0 MB); cached files are reused and only missing files download.
+- Bumped the app version to **2.2.0** and refreshed the CI-protected `separate_stems.py` SHA-256.
 
 ## [Terminal TUI 1.0.0] - 2026-12-23
 
@@ -95,6 +106,7 @@ All notable changes to StemStudio AI are listed here. The format follows [Keep a
 - PyInstaller `--onedir` packaging, per-user Inno Setup installer, and a tag-driven GitHub Actions release workflow that publishes the installer, `latest.json`, and `latest.json.sig`.
 
 [Terminal TUI 1.0.0]: https://github.com/mrchanchanppth-pixel/AWER/tree/main/stemstudio_tui
+[2.2.0]: https://github.com/mrchanchanppth-pixel/AWER/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/mrchanchanppth-pixel/AWER/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/mrchanchanppth-pixel/AWER/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/mrchanchanppth-pixel/AWER/tree/v1.0.0

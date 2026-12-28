@@ -120,7 +120,7 @@ if (-not $python) {
 }
 Write-Ok "Python $($python.Version) found: $($python.Real)"
 if ($python.Minor -ge 13) {
-    Write-Warn "Python 3.$($python.Minor) detected. audio-separator 0.49.1 is best supported on Python 3.10-3.12; the TUI will still install."
+    Write-Warn "Python 3.$($python.Minor) detected. audio-separator 0.49.2 is best supported on Python 3.10-3.12; the TUI will still install."
 }
 
 $desktopRoot = Join-Path $env:LOCALAPPDATA "StemStudioAI"
@@ -233,8 +233,8 @@ try {
     if ($desktopRuntimeOk) {
         Write-Ok "Desktop app Python runtime detected - reusing it as the worker (no duplicate Python or model downloads)."
     } else {
-        Write-Step "Installing separation worker dependencies (audio-separator[cpu]==0.49.1, audioread==3.1.0, numpy, soundfile)..."
-        & $venvPython -m pip install --quiet --disable-pip-version-check "audio-separator[cpu]==0.49.1" "audioread==3.1.0" "numpy>=2.0" "soundfile>=0.12"
+        Write-Step "Installing separation worker dependencies (audio-separator[cpu]==0.49.2, audioread==3.1.0, numpy, soundfile)..."
+        & $venvPython -m pip install --quiet --disable-pip-version-check "audio-separator[cpu]==0.49.2" "audioread==3.1.0" "numpy>=2.0" "soundfile>=0.12"
         if ($LASTEXITCODE -ne 0) {
             Stop-Install "pip install of the worker dependencies failed. You can retry, or install the Desktop app and re-run this installer to reuse its runtime."
         }

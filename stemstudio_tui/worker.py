@@ -29,7 +29,7 @@ HIGH_QUALITY_ARGS = [
     "--engine", "roformer",
     "--mode", "bleedless",
     "--dereverb-engine", "roformer",
-    "--overlap", "4",
+    "--overlap", "8",
 ]
 
 
