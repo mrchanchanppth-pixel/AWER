@@ -4,8 +4,8 @@ $ErrorActionPreference = "Stop"
 Push-Location (Join-Path $PSScriptRoot "..")
 try {
     $expected = "9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E"
-    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath "separate_stems.py").Hash
-    if ($actual -ne $expected) { throw "separate_stems.py differs from the required version." }
+    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath "backend\separate_stems.py").Hash
+    if ($actual -ne $expected) { throw "backend\separate_stems.py differs from the required version." }
     $version = (Get-Content -Raw -LiteralPath "VERSION").Trim()
 
     if (-not $SkipBuild) {
@@ -34,7 +34,7 @@ try {
         }
     }
     if (-not $compiler) { throw "Inno Setup 6.5 or newer is required." }
-    & $compiler "/DAppVersion=$version" "installer.iss"
+    & $compiler "/DAppVersion=$version" "scripts\installer.iss"
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
     $installer = Get-Item -LiteralPath "dist_installer\StemStudioAI-Setup.exe"
     if ($installer.Length -ge 100MB) { throw "Installer exceeds the 100 MB size limit." }

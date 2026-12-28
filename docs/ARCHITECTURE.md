@@ -9,9 +9,9 @@ This document explains how StemStudio AI is put together, how a separation job m
 | Desktop UI | React 19, TypeScript, Vite, Tailwind CSS v4 | `src/App.tsx`, `src/player.tsx`, `src/components.tsx`, `src/styles.css` |
 | Desktop shell | Tauri v2, Rust | `src-tauri/src/main.rs`, `process.rs`, `settings.rs`, `updater.rs` |
 | Terminal TUI | Python 3.10+, Textual 8, Rich, psutil | `stemstudio_tui/`, `pyproject.toml` |
-| DSP | Python 3.12.10, audio-separator 0.49.1, FFmpeg | `separate_stems.py` |
-| Portable setup | Python bootstrapper | `bootstrap.py`, `runtime_bridge.py`, `hardware.py`, `models.json`, `requirements.txt` |
-| Installers | Inno Setup (desktop), PowerShell + Bash (TUI) | `installer.iss`, `scripts/build-windows.ps1`, `scripts/install.ps1`, `scripts/install.sh` |
+| DSP | Python 3.12.10, audio-separator 0.49.1, FFmpeg | `backend/separate_stems.py` |
+| Portable setup | Python bootstrapper | `backend/bootstrap.py`, `backend/runtime_bridge.py`, `backend/hardware.py`, `backend/models.json`, `backend/requirements.txt` |
+| Installers | Inno Setup (desktop), PowerShell + Bash (TUI) | `scripts/installer.iss`, `scripts/build-windows.ps1`, `scripts/install.ps1`, `scripts/install.sh` |
 | CI / releases | GitHub Actions | `.github/workflows/windows-build-check.yml`, `.github/workflows/build-windows.yml` |
 
 ## Runtime data flow
@@ -99,26 +99,26 @@ The private signing key is stored only as the GitHub Actions secret `UPDATE_SIGN
 
 ### Python runtime and DSP
 
-**`bootstrap.py`** performs the first-run setup and repair flow:
+**`backend/bootstrap.py`** performs the first-run setup and repair flow:
 
 1. Portable Python 3.12.10 embeddable package.
 2. pip bootstrap.
 3. Portable FFmpeg and FFprobe.
-4. Pinned Python packages from `requirements.txt`.
-5. Low models from `models.json`.
+4. Pinned Python packages from `backend/requirements.txt`.
+5. Low models from `backend/models.json`.
 6. Import and FFmpeg verification.
 7. `setup_complete.json` written only after verification succeeds.
 
-Downloads are resumable using `.part` files and support mirror URLs from `models.json`.
+Downloads are resumable using `.part` files and support mirror URLs from `backend/models.json`.
 
-**`runtime_bridge.py`** provides two small commands to Rust:
+**`backend/runtime_bridge.py`** provides two small commands to Rust:
 
 - `hardware` — returns detected CPU, GPU, CUDA availability, and RAM.
 - `high-models` — downloads any missing High models with progress output.
 
-**`hardware.py`** detects an NVIDIA CUDA GPU via `nvidia-smi`, falls back to Windows display adapters, reads the CPU name, and reads physical RAM with `GlobalMemoryStatusEx`. It also decides whether `audio-separator[cpu]` or `audio-separator[gpu]` is installed.
+**`backend/hardware.py`** detects an NVIDIA CUDA GPU via `nvidia-smi`, falls back to Windows display adapters, reads the CPU name, and reads physical RAM with `GlobalMemoryStatusEx`. It also decides whether `audio-separator[cpu]` or `audio-separator[gpu]` is installed.
 
-**`separate_stems.py`** is the DSP pipeline and is intentionally unchanged in v2.1.0. Its CI-protected SHA-256 is:
+**`backend/separate_stems.py`** is the DSP pipeline and is intentionally unchanged in v2.1.0. Its CI-protected SHA-256 is:
 
 ```text
 9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E
@@ -172,7 +172,7 @@ The TUI is a standalone Python package (`stemstudio-tui`, console script `stemst
 1. The UI calls `get_environment`.
 2. Rust checks the setup marker, portable `python.exe`, `ffmpeg.exe`/`ffprobe.exe`, and Low model files.
 3. If not ready, the UI shows the setup screen and calls `setup_environment`.
-4. Rust runs `bootstrap.py` as a job and streams progress/log events.
+4. Rust runs `backend/bootstrap.py` as a job and streams progress/log events.
 5. The setup marker is written only after imports and FFmpeg verification pass.
 
 **Repair Environment** runs the same idempotent flow. Existing valid files are kept; missing or empty files are downloaded again.
@@ -183,9 +183,9 @@ The TUI is a standalone Python package (`stemstudio-tui`, console script `stemst
 2. The UI calls `start_separation(path, mode)`.
 3. Rust verifies that the path is absolute, the file is valid, the mode is `low` or `high`, and the environment is ready.
 4. Only one active job is allowed. A new job is rejected while another is running.
-5. For High, Rust first runs `runtime_bridge.py high-models` to download missing models.
+5. For High, Rust first runs `backend/runtime_bridge.py high-models` to download missing models.
 6. Rust creates `work/<job-id>/scratch` and `work/<job-id>/render`.
-7. Rust launches `separate_stems.py` with the model directory and the mode-specific arguments.
+7. Rust launches `backend/separate_stems.py` with the model directory and the mode-specific arguments.
 8. Python emits progress lines; Rust turns them into job/log events for the UI.
 9. On success, Rust copies `vocals`, `guitar`, and optional `raw` outputs to the configured output folder using `create_new` collision-safe names.
 10. The UI shows the two stem cards and adds a History entry.
@@ -258,7 +258,7 @@ The output-folder button and the Settings models-folder button use the same logi
 - **Installer verification:** the updater checks an Ed25519 signature over `latest.json` and then checks the installer's SHA-256 from that signed manifest.
 - **TUI installers:** install into an isolated virtual environment, check Python/FFmpeg, and never write to the Desktop models/runtime folders. The shell installer validates OS and architecture before installing.
 - **Secret handling:** `*.pem` is ignored by Git; the release workflow reads the private key from a GitHub secret and never writes it to an artifact. See [`SECURITY.md`](../SECURITY.md) for the no-secrets policy and private reporting.
-- **DSP integrity:** both CI workflows verify the `separate_stems.py` SHA-256 before building, and the TUI wheel bundles that exact file.
+- **DSP integrity:** both CI workflows verify the `backend/separate_stems.py` SHA-256 before building, and the TUI wheel bundles that exact file.
 
 ## Build and release flow
 
@@ -268,7 +268,7 @@ The output-folder button and the Settings models-folder button use the same logi
 
 1. Install Node.js 20.19.0, Python 3.12, Rust, and Inno Setup.
 2. `npm ci` and `npm test`.
-3. Verify the DSP hash, compile `runtime_bridge.py`, install the TUI test dependencies (`pip install -e ".[dev]"`), and run `python -m pytest tests -q`.
+3. Verify the DSP hash, compile `backend/runtime_bridge.py`, install the TUI test dependencies (`pip install -e ".[dev]"`), and run `python -m pytest tests -q`.
 4. `cargo fmt --check`, `cargo check --locked`, `cargo test --locked`.
 5. Build the Windows installer and upload it as a workflow artifact.
 

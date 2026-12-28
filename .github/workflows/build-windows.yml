@@ -66,10 +66,10 @@ jobs:
         shell: pwsh
         run: |
           $expected = "9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E"
-          if ((Get-FileHash -Algorithm SHA256 -LiteralPath separate_stems.py).Hash -ne $expected) {
-            throw "separate_stems.py hash mismatch!"
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath backend/separate_stems.py).Hash -ne $expected) {
+            throw "backend/separate_stems.py hash mismatch!"
           }
-          python -m py_compile runtime_bridge.py
+          python -m py_compile backend/runtime_bridge.py
 
       - name: Install frontend dependencies & run tests
         shell: pwsh

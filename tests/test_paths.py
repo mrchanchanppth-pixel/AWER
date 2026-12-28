@@ -277,9 +277,9 @@ def test_resolve_dsp_script_order(tmp_path):
     pkg_dir = tmp_path / "pkg" / "stemstudio_tui"
     package_file = pkg_dir / "paths.py"
     bundled = pkg_dir / "_bundled" / "separate_stems.py"
-    sibling = pkg_dir.parent / "separate_stems.py"
+    sibling = pkg_dir.parent / "backend" / "separate_stems.py"
     desktop = paths.desktop_dsp_candidate("windows", env, home)
-    cwd_dsp = tmp_path / "cwd" / "separate_stems.py"
+    cwd_dsp = tmp_path / "cwd" / "backend" / "separate_stems.py"
     override = tmp_path / "override_dsp.py"
 
     def resolve(files, **kwargs):

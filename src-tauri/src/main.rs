@@ -112,7 +112,7 @@ fn resource_dir(app: &AppHandle) -> Result<PathBuf, String> {
         let _ = app;
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
-            .map(Path::to_path_buf)
+            .map(|p| p.join("backend"))
             .ok_or_else(|| "Could not resolve project resource directory.".into())
     }
     #[cfg(not(debug_assertions))]

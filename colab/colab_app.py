@@ -67,8 +67,8 @@ DRIVE_STORAGE_DIR = DRIVE_ROOT / "StemStudioAI"
 LOCAL_STORAGE_DIR = Path("/tmp/stemstudio_local")
 DEFAULT_OUTPUT_NAME = "StemStudioAI"
 
-DSP_SCRIPT = REPO_ROOT / "separate_stems.py"
-MODELS_MANIFEST = REPO_ROOT / "models.json"
+DSP_SCRIPT = REPO_ROOT / "backend" / "separate_stems.py"
+MODELS_MANIFEST = REPO_ROOT / "backend" / "models.json"
 LOGO_PATH = REPO_ROOT / "assets" / "logo.svg"
 
 # Palette: neutral obsidian with crisp white text, red accent; blue ON / green OFF.

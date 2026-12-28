@@ -191,7 +191,7 @@ say "StemStudio AI Terminal installer (${PLATFORM})"
 printf '  Install root : %s\n' "$INSTALL_ROOT"
 printf '  Virtual env  : %s\n' "$VENV_DIR"
 printf '  Source       : %s\n' "$SOURCE_LABEL"
-printf '  Worker       : TUI virtual environment worker (audio-separator[cpu]==0.49.1, numpy, soundfile)\n'
+printf '  Worker       : TUI virtual environment worker (audio-separator[cpu]==0.49.1, audioread==3.1.0, numpy, soundfile)\n'
 printf '  FFmpeg       : %s\n' "${FFMPEG_LABEL:-not checked}"
 printf '  Models folder: %s (shared across runs, never overwritten by this installer)\n' "$MODELS_DIR"
 if [ "$NO_PATH_UPDATE" -eq 0 ]; then
@@ -251,9 +251,9 @@ say "Updating pip inside the isolated environment..."
 say "Installing StemStudio AI Terminal (textual, psutil, rich)..."
 "$VENV_PYTHON" -m pip install --upgrade --quiet --disable-pip-version-check "$SOURCE" || die "pip install of StemStudio AI Terminal failed (see the pip output above)."
 
-say "Installing separation worker dependencies (audio-separator[cpu]==0.49.1, numpy, soundfile)..."
+say "Installing separation worker dependencies (audio-separator[cpu]==0.49.1, audioread==3.1.0, numpy, soundfile)..."
 say "This is a one-time download and can take several minutes on a new machine."
-"$VENV_PYTHON" -m pip install --quiet --disable-pip-version-check "audio-separator[cpu]==0.49.1" "numpy>=2.0" "soundfile>=0.12" || die "pip install of the worker dependencies failed. Check your network connection and re-run this installer."
+"$VENV_PYTHON" -m pip install --quiet --disable-pip-version-check "audio-separator[cpu]==0.49.1" "audioread==3.1.0" "numpy>=2.0" "soundfile>=0.12" || die "pip install of the worker dependencies failed. Check your network connection and re-run this installer."
 
 [ -x "$LAUNCHER" ] || die "Installation finished but the stemstudio launcher was not created at $LAUNCHER."
 

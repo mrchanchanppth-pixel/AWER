@@ -33,13 +33,12 @@
     "active": true,
     "icon": ["icons/icon.ico", "icons/icon.png"],
     "resources": {
-      "../bootstrap.py": "resources/python/bootstrap.py",
-      "../separate_stems.py": "resources/python/separate_stems.py",
-      "../models.json": "resources/python/models.json",
-      "../requirements.txt": "resources/python/requirements.txt",
-      "../hardware.py": "resources/python/hardware.py",
-      "../theme.py": "resources/python/theme.py",
-      "../runtime_bridge.py": "resources/python/runtime_bridge.py",
+      "../backend/bootstrap.py": "resources/python/bootstrap.py",
+      "../backend/separate_stems.py": "resources/python/separate_stems.py",
+      "../backend/models.json": "resources/python/models.json",
+      "../backend/requirements.txt": "resources/python/requirements.txt",
+      "../backend/hardware.py": "resources/python/hardware.py",
+      "../backend/runtime_bridge.py": "resources/python/runtime_bridge.py",
       "../VERSION": "resources/python/VERSION"
     }
   }

@@ -20,7 +20,15 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from hardware import HardwareInfo, detect_hardware
-from theme import resource_root
+
+
+def resource_root() -> Path:
+    """Return directory containing bundled backend data files."""
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        return Path(meipass)
+    return Path(__file__).resolve().parent
+
 
 APP_DIR = resource_root()
 MODELS_MANIFEST_PATH = APP_DIR / "models.json"

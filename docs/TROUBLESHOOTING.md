@@ -68,7 +68,7 @@ On first launch, the app prepares a portable environment in `%LOCALAPPDATA%\Stem
 
 1. Portable Python 3.12.10.
 2. FFmpeg and FFprobe.
-3. Pinned Python packages from `requirements.txt`.
+3. Pinned Python packages from `backend/requirements.txt`.
 4. Low models (about 340.7 MB).
 5. A verification step (Python imports and FFmpeg) that writes `setup_complete.json` only when it passes.
 
@@ -240,7 +240,7 @@ High models (about 3,222 MB total) are not part of first-run setup. They downloa
 - Make sure you have at least 4 GB free on the drive holding `%LOCALAPPDATA%`.
 - Keep the app open while High models download; the progress bar shows the current step.
 - If the download is interrupted, start High again. Partial downloads use `.part` files and resume when possible.
-- A firewall or proxy blocking GitHub or the mirror URLs in `models.json` can prevent the download; allow the app or try another network.
+- A firewall or proxy blocking GitHub or the mirror URLs in `backend/models.json` can prevent the download; allow the app or try another network.
 
 ### Safe manual model replacement
 
@@ -403,7 +403,7 @@ Run `stemstudio --check`. It prints the active platform, config folder, models f
 - On **Windows**, re-run `scripts/install.ps1` from the repository (or the one-line install) so the Desktop runtime or worker packages are installed.
 - On **macOS / Linux**, make sure worker dependencies are installed in the TUI venv:
   ```bash
-  "<tui-venv>/bin/python" -m pip install "audio-separator[cpu]==0.49.1" "numpy>=2.0" "soundfile>=0.12"
+  "<tui-venv>/bin/python" -m pip install "audio-separator[cpu]==0.49.1" "audioread==3.1.0" "numpy>=2.0" "soundfile>=0.12"
   ```
   where `<tui-venv>` is `~/Library/Application Support/StemStudioAI/tui-venv` (macOS) or `~/.local/share/StemStudioAI/tui-venv` (Linux).
 - If you set environment overrides (`STEMSTUDIO_PYTHON`, `STEMSTUDIO_FFMPEG`, `STEMSTUDIO_DSP_SCRIPT`, `STEMSTUDIO_MODELS_DIR`, `STEMSTUDIO_CONFIG_DIR`, `STEMSTUDIO_WORK_DIR`), unset the broken one or point it at a valid path.
@@ -446,11 +446,11 @@ If you quit while a job is running (`Q` or `Ctrl+Q`), the TUI also cancels the w
 The wheel bundles `separate_stems.py` at `stemstudio_tui/_bundled/separate_stems.py`. Its SHA-256 should always be `9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E`:
 
 ```powershell
-Get-FileHash .\separate_stems.py -Algorithm SHA256   # Windows
+Get-FileHash .\backend\separate_stems.py -Algorithm SHA256   # Windows
 ```
 
 ```bash
-sha256sum separate_stems.py                          # macOS / Linux
+sha256sum backend/separate_stems.py                          # macOS / Linux
 ```
 
 If the file is missing from a source install, reinstall from a fresh clone. Do not edit the DSP file to work around environment problems; run `stemstudio --check` instead.

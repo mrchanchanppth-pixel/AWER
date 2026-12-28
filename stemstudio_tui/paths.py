@@ -334,12 +334,12 @@ def resolve_dsp_script(
     pkg_dir = pkg_file.parent
     candidates: list[Path] = [
         pkg_dir / "_bundled" / "separate_stems.py",
-        pkg_dir.parent / "separate_stems.py",
+        pkg_dir.parent / "backend" / "separate_stems.py",
     ]
     desktop = desktop_dsp_candidate(platform_name, env, home)
     if desktop is not None:
         candidates.append(desktop)
-    candidates.append((Path(cwd) if cwd is not None else Path.cwd()) / "separate_stems.py")
+    candidates.append((Path(cwd) if cwd is not None else Path.cwd()) / "backend" / "separate_stems.py")
     for candidate in candidates:
         if check(candidate):
             return candidate.resolve()

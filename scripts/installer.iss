@@ -16,14 +16,14 @@ ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 CloseApplications=yes
 RestartApplications=yes
-OutputDir=dist_installer
+OutputDir=..\dist_installer
 OutputBaseFilename=StemStudioAI-Setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-SetupIconFile=src-tauri\icons\icon.ico
-WizardImageFile=src-tauri\icons\wizard.png
-WizardSmallImageFile=src-tauri\icons\wizard-small.png
+SetupIconFile=..\src-tauri\icons\icon.ico
+WizardImageFile=..\src-tauri\icons\wizard.png
+WizardSmallImageFile=..\src-tauri\icons\wizard-small.png
 WizardImageBackColor=$141211
 UninstallDisplayIcon={app}\StemStudioAI.exe
 
@@ -34,16 +34,15 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
 
 [Files]
-Source: "build\windows\MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
-Source: "src-tauri\target\release\StemStudioAI.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "bootstrap.py"; DestDir: "{app}\resources\python"; Flags: ignoreversion
-Source: "separate_stems.py"; DestDir: "{app}\resources\python"; Flags: ignoreversion
-Source: "models.json"; DestDir: "{app}\resources\python"; Flags: ignoreversion
-Source: "requirements.txt"; DestDir: "{app}\resources\python"; Flags: ignoreversion
-Source: "hardware.py"; DestDir: "{app}\resources\python"; Flags: ignoreversion
-Source: "theme.py"; DestDir: "{app}\resources\python"; Flags: ignoreversion
-Source: "runtime_bridge.py"; DestDir: "{app}\resources\python"; Flags: ignoreversion
-Source: "VERSION"; DestDir: "{app}\resources\python"; Flags: ignoreversion
+Source: "..\build\windows\MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
+Source: "..\src-tauri\target\release\StemStudioAI.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\backend\bootstrap.py"; DestDir: "{app}\resources\python"; Flags: ignoreversion
+Source: "..\backend\separate_stems.py"; DestDir: "{app}\resources\python"; Flags: ignoreversion
+Source: "..\backend\models.json"; DestDir: "{app}\resources\python"; Flags: ignoreversion
+Source: "..\backend\requirements.txt"; DestDir: "{app}\resources\python"; Flags: ignoreversion
+Source: "..\backend\hardware.py"; DestDir: "{app}\resources\python"; Flags: ignoreversion
+Source: "..\backend\runtime_bridge.py"; DestDir: "{app}\resources\python"; Flags: ignoreversion
+Source: "..\VERSION"; DestDir: "{app}\resources\python"; Flags: ignoreversion
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"; Check: CanRemoveLegacyRuntime

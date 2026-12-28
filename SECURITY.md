@@ -26,7 +26,7 @@ You can expect an acknowledgement within a few days. Please allow time for a fix
 
 ### In scope
 
-- The desktop application (`src-tauri/`, `app.py`, `separate_stems.py`, updater and installer code)
+- The desktop application (`src-tauri/`, `backend/`, updater and installer code)
 - The terminal TUI (`stemstudio_tui/`, `pyproject.toml`, `scripts/install.ps1`, `scripts/install.sh`)
 - Release / update signature verification and checksum handling
 - Command or path injection through file names, paths, or model folder locations
@@ -69,11 +69,11 @@ sha256sum ./StemStudioAI-Setup-*.AppImage
 - For the TUI, the Python package is installed from source or a wheel you built yourself. You can inspect the bundled DSP hash with the command below; the value must stay `9BA519C7A598AE8A9F47831087C138D1F266CE591D6DFD388C9D6BB67D5E9D1E`:
 
 ```powershell
-Get-FileHash .\separate_stems.py -Algorithm SHA256
+Get-FileHash .\backend\separate_stems.py -Algorithm SHA256
 ```
 
 ```bash
-sha256sum separate_stems.py
+sha256sum backend/separate_stems.py
 ```
 
 ## No-secrets policy

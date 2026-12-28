@@ -41,13 +41,13 @@ stemstudio
 ## Preview
 
 <p align="center">
-  <img src="docs/screenshots/studio-dark.png" alt="StemStudio AI desktop app after a completed Low run" width="860" />
+  <img src="assets/screenshots/studio-dark.png" alt="StemStudio AI desktop app after a completed Low run" width="860" />
   <br />
   <sub>Windows desktop app — Studio</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/tui-pro.png" alt="StemStudio AI Terminal Pro Dashboard after a completed run" width="860" />
+  <img src="assets/screenshots/tui-pro.png" alt="StemStudio AI Terminal Pro Dashboard after a completed run" width="860" />
   <br />
   <sub>Terminal TUI — Pro Dashboard (Windows, macOS, Linux)</sub>
 </p>

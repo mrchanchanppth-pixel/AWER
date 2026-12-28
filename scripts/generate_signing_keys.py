@@ -3,7 +3,7 @@
 Generates:
   - update_signing_private.pem  (KEEP SECRET! Paste into GitHub Secret UPDATE_SIGNING_PRIVATE_KEY)
 Prints:
-  - Base64-encoded raw Ed25519 public key to embed inside updater.py.
+  - Base64-encoded raw Ed25519 public key to embed inside src-tauri/src/updater.rs.
 
 Never commit *.pem files to git!
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-PRIVATE_KEY_PATH = Path(__file__).resolve().parent / "update_signing_private.pem"
+PRIVATE_KEY_PATH = Path(__file__).resolve().parent.parent / "update_signing_private.pem"
 
 
 def generate_keypair(out_path: Path = PRIVATE_KEY_PATH) -> tuple[Path, str]:
@@ -58,7 +58,7 @@ def main() -> int:
     print("     Settings -> Secrets and variables -> Actions -> UPDATE_SIGNING_PRIVATE_KEY")
     print("  -> NEVER commit update_signing_private.pem to git! (*.pem is gitignored)")
     print()
-    print("Public key (Base64 raw 32-byte Ed25519) — embed inside updater.py:")
+    print("Public key (Base64 raw 32-byte Ed25519) — embed inside src-tauri/src/updater.rs:")
     print(f"  ED25519_PUBLIC_KEY_B64 = \"{pub_b64}\"")
     print("=" * 68)
     return 0
