@@ -1,6 +1,6 @@
 # Architecture
 
-This document explains how StemStudio AI is put together, how a separation job moves through the system, and where the important safety checks live. It covers the **Windows desktop app (v2.2.0)** and the **cross-platform Terminal TUI (stemstudio-tui 1.0.0)**, which share the same `separate_stems.py` DSP pipeline and model files. For the short version, see the [README](../README.md#architecture--how-it-works).
+This document explains how StemStudio AI is put together, how a separation job moves through the system, and where the important safety checks live. It covers the **Windows desktop app (v2.2.1)** and the **cross-platform Terminal TUI (stemstudio-tui 1.0.0)**, which share the same `separate_stems.py` DSP pipeline and model files. For the short version, see the [README](../README.md#architecture--how-it-works).
 
 ## Stack at a glance
 
@@ -118,22 +118,24 @@ Downloads are resumable using `.part` files and support mirror URLs from `backen
 
 **`backend/hardware.py`** detects an NVIDIA CUDA GPU via `nvidia-smi`, falls back to Windows display adapters, reads the CPU name, and reads physical RAM with `GlobalMemoryStatusEx`. It also decides whether `audio-separator[cpu]` or `audio-separator[gpu]` is installed.
 
-**`backend/separate_stems.py`** is the DSP pipeline. In v2.2.0 it runs the Studio Max direct ensembles in High mode. Its CI-protected SHA-256 is:
+**`backend/separate_stems.py`** is the DSP pipeline. In v2.2.1 it runs the Studio Max direct ensembles in High mode. Its CI-protected SHA-256 is:
 
 ```text
-135A40F0A726CAEB169F44BFC0080A598F549C143D16EDD73656D82796CE61E9
+4191C20E6A266A5FB6FEB9517DA109F3DBB25890C291D1C98537F5AC8C86A2BA
 ```
 
 The pipeline:
 
 1. Extracts a 44.1 kHz stereo WAV with FFmpeg.
 2. Applies shared pre-gain normalization to −1.0 dBFS.
-3. Runs the selected engine:
+3. Selects a safe inference batch size from available GPU VRAM (`batch_size=1` on CPU or under 8 GB, `2` for 8–16 GB, `4` above 16 GB), with a `--batch-size` override, a startup `Compute: GPU/CPU (batch_size=N)` log line, and automatic retry at `batch_size=1` after a GPU out-of-memory error.
+4. Runs the selected engine:
    - **Low / MDX:** `UVR-MDX-NET-Inst_HQ_4.onnx` plus `UVR-MDX-NET-Voc_FT.onnx`; vocals are a 50/50 ensemble, guitar is the direct bleed-free instrumental.
    - **High / RoFormer (Studio Max):** vocals from `bs_roformer_vocals_revive_v2_unwa.ckpt` + `mel_band_roformer_kim_ft2_bleedless_unwa.ckpt` (min-FFT ensemble, primary-model fallback); instrumental from `mel_band_roformer_instrumental_fv7z_gabox.ckpt` + `bs_roformer_instrumental_resurrection_unwa.ckpt` (max-spec ensemble; `orig_pre - raw_vocals` only if both direct models fail).
-4. Optionally applies DeReverb to vocals only.
-5. Applies a shared-gain safety ceiling at −0.5 dBFS.
-6. Writes 24-bit PCM WAV files and prints a JSON report with metrics, models, warnings, elapsed time, and output paths.
+5. Optionally applies DeReverb to vocals only.
+6. Applies a gentle zero-phase 80 Hz high-pass to the final Vocals stem only (never the Guitar/Instrumental stem).
+7. Applies a shared-gain safety ceiling at −0.5 dBFS.
+8. Writes 24-bit PCM WAV files and prints a JSON report with metrics, models, warnings, elapsed time, and output paths.
 
 ### Terminal TUI (`stemstudio_tui/`)
 

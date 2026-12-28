@@ -1,6 +1,23 @@
 # Changelog
 
-All notable changes to StemStudio AI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). The Windows desktop app is **v2.2.0**; the cross-platform Terminal TUI is versioned separately as **stemstudio-tui 1.0.0**.
+All notable changes to StemStudio AI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). The Windows desktop app is **v2.2.1**; the cross-platform Terminal TUI is versioned separately as **stemstudio-tui 1.0.0**.
+
+## [2.2.1] - 2026-12-28
+
+### Added
+
+- **Auto batch size by GPU VRAM** — `backend/separate_stems.py` selects `batch_size=1` on CPU or under 8 GB VRAM, `2` for 8–16 GB VRAM, and `4` above 16 GB VRAM, and passes it to `mdx_params` / `mdxc_params`. `--batch-size` overrides the automatic choice, and a GPU out-of-memory error with `batch_size > 1` retries automatically at `batch_size=1`. One `Compute: GPU (batch_size=N)` or `Compute: CPU (batch_size=1)` line is printed at startup.
+- **Vocal-only 80 Hz high-pass** — a gentle zero-phase 2nd-order Butterworth high-pass at 80 Hz cleans sub-80 Hz mic/desk rumble from the final Vocals stem only for Applio/RVC pitch detection. The Guitar/Instrumental stem is never filtered.
+
+### Changed
+
+- **Cleaner filenames** — `sanitize_stem_name()` uses a readable `stem_<8-char-hash>` fallback when the source name is empty, repetitive/collapsed, or non-ASCII instead of producing fragments like `mmmmmmmmmm_vocals.wav`; normal English filenames are unchanged.
+- **Quieter logs** — the repeated harmless `Using soundfile for writing.` warning from audio-separator is suppressed for this pipeline while real warnings and errors stay visible.
+- Bumped the app version to **2.2.1** and refreshed the CI-protected `separate_stems.py` SHA-256.
+
+### Unchanged
+
+- Low/High models, `--overlap 8`, `min_fft`, `uvr_max_spec`, full-precision (fp32) audio math, and the `audio-separator==0.49.2` / `audioread==3.1.0` pins are unchanged. Low and High remain the only quality modes.
 
 ## [2.2.0] - 2026-12-28
 
@@ -106,6 +123,7 @@ All notable changes to StemStudio AI are listed here. The format follows [Keep a
 - PyInstaller `--onedir` packaging, per-user Inno Setup installer, and a tag-driven GitHub Actions release workflow that publishes the installer, `latest.json`, and `latest.json.sig`.
 
 [Terminal TUI 1.0.0]: https://github.com/mrchanchanppth-pixel/AWER/tree/main/stemstudio_tui
+[2.2.1]: https://github.com/mrchanchanppth-pixel/AWER/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/mrchanchanppth-pixel/AWER/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/mrchanchanppth-pixel/AWER/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/mrchanchanppth-pixel/AWER/compare/v1.0.0...v2.0.0

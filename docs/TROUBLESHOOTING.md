@@ -1,6 +1,6 @@
 # Troubleshooting & Recovery Guide
 
-This guide covers the problems people hit most often with **StemStudio AI v2.2.0 (Windows desktop app)** and **StemStudio AI Terminal 1.0.0 (`stemstudio` TUI on Windows, macOS, and Linux)** and how to recover safely. For a shorter FAQ, see the [README](../README.md#troubleshooting--faq). TUI-specific steps are in [section 11](#11-terminal-tui-windows-macos-linux).
+This guide covers the problems people hit most often with **StemStudio AI v2.2.1 (Windows desktop app)** and **StemStudio AI Terminal 1.0.0 (`stemstudio` TUI on Windows, macOS, and Linux)** and how to recover safely. For a shorter FAQ, see the [README](../README.md#troubleshooting--faq). TUI-specific steps are in [section 11](#11-terminal-tui-windows-macos-linux).
 
 > [!TIP]
 > Most desktop problems are fixed by **Settings → Repair Environment**. It re-checks the portable Python runtime, FFmpeg, packages, and Low models, and re-downloads only what is missing or empty. For the TUI, run `stemstudio --check` and re-run the installer.
@@ -150,6 +150,7 @@ Tips:
 - On a laptop, plug in the power adapter and close CPU-heavy apps.
 - Auto detects an NVIDIA CUDA GPU when available; **CPU** forces CPU-only mode; **NVIDIA CUDA** is disabled when no NVIDIA GPU is detected.
 - Longer tracks take longer. Time scales roughly with audio length.
+- On a GPU, batch size is chosen automatically from available VRAM (`1` for under 8 GB, `2` for 8–16 GB, `4` above 16 GB) and the startup log shows `Compute: GPU (batch_size=N)` or `Compute: CPU (batch_size=1)`. If a GPU runs out of memory, the run retries automatically at `batch_size=1`. Advanced users can override it with `--batch-size`.
 
 ### High mode uses too much memory on an 8 GB PC
 
@@ -157,6 +158,10 @@ Tips:
 - On the test PC, High peaked at **1,603.2 MB** Python working set for a 6-second clip. Longer songs can use more.
 - Close browsers, games, and virtual machines before a High run.
 - If Windows starts paging heavily, click **Cancel** and use **Low**.
+
+### Is the Guitar stem filtered?
+
+No. A gentle zero-phase 80 Hz high-pass is applied only to the final **Vocals** stem to remove mic/desk rumble for cleaner Applio/RVC pitch detection. The **Guitar** stem keeps its full low-end body resonance, knocks, fret squeaks, and slides.
 
 ### A run failed — can I retry?
 
@@ -265,7 +270,7 @@ See the README's [Models Folder & Manual Model Updates](../README.md#models-fold
 ### "Check for Updates" does nothing or fails
 
 - The check needs internet access to GitHub Releases.
-- If it says **"You are up to date (v2.2.0)."**, no newer release is published.
+- If it says **"You are up to date (v2.2.1)."**, no newer release is published.
 - If the check errors, try again later or download the latest installer manually from Releases and run it over the current install.
 
 ### The updater rejects a release
@@ -329,7 +334,7 @@ Choose **No** to keep `%LOCALAPPDATA%\StemStudioAI` (models, runtime, settings).
 
 Good bug reports get fixed faster. Include:
 
-1. **App version** — shown at the bottom of Settings (for example `StemStudio AI · v2.2.0`).
+1. **App version** — shown at the bottom of Settings (for example `StemStudio AI · v2.2.1`).
 2. **Windows version** and your CPU/GPU/RAM (the Compute Device row in Settings shows a short summary).
 3. **Mode** used: Low or High.
 4. **What you did** — format of the input file, roughly how long it is, and the steps you took.
@@ -443,7 +448,7 @@ If you quit while a job is running (`Q` or `Ctrl+Q`), the TUI also cancels the w
 
 ### TUI reports a missing or broken DSP script
 
-The wheel bundles `separate_stems.py` at `stemstudio_tui/_bundled/separate_stems.py`. Its SHA-256 should always be `135A40F0A726CAEB169F44BFC0080A598F549C143D16EDD73656D82796CE61E9`:
+The wheel bundles `separate_stems.py` at `stemstudio_tui/_bundled/separate_stems.py`. Its SHA-256 should always be `4191C20E6A266A5FB6FEB9517DA109F3DBB25890C291D1C98537F5AC8C86A2BA`:
 
 ```powershell
 Get-FileHash .\backend\separate_stems.py -Algorithm SHA256   # Windows

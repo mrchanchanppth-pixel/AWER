@@ -6,9 +6,9 @@ StemStudio AI runs locally on your computer. Audio and video files are **not upl
 
 | Component | Version | Supported |
 | :-- | :-- | :-- |
-| StemStudio AI Desktop (Windows) | `v2.2.0` | Yes |
+| StemStudio AI Desktop (Windows) | `v2.2.1` | Yes |
 | StemStudio AI Terminal (TUI, `stemstudio-tui`) | `1.0.0` | Yes |
-| Older releases | `< v2.2.0` | No — please update |
+| Older releases | `< v2.2.1` | No — please update |
 
 ## Reporting a vulnerability (privately)
 
@@ -66,7 +66,7 @@ sha256sum ./StemStudioAI-Setup-*.AppImage
 - Only download from the official Releases page: <https://github.com/mrchanchanppth-pixel/AWER/releases>
 - If the checksum does not match, **do not run the file**. Delete it and download again from the official page.
 - Desktop updates are signed (Ed25519 manifest) and the app checks the SHA-256 before launching an installer. For manual downloads, always compare the hash yourself.
-- For the TUI, the Python package is installed from source or a wheel you built yourself. You can inspect the bundled DSP hash with the command below; the value must stay `135A40F0A726CAEB169F44BFC0080A598F549C143D16EDD73656D82796CE61E9`:
+- For the TUI, the Python package is installed from source or a wheel you built yourself. You can inspect the bundled DSP hash with the command below; the value must stay `4191C20E6A266A5FB6FEB9517DA109F3DBB25890C291D1C98537F5AC8C86A2BA`:
 
 ```powershell
 Get-FileHash .\backend\separate_stems.py -Algorithm SHA256

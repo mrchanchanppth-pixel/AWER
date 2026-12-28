@@ -6,7 +6,7 @@
 
 Local AI vocal & guitar stem separator for Windows, macOS, and Linux.
 
-![Release](https://img.shields.io/badge/Release-v2.2.0-e53935?style=flat-square)
+![Release](https://img.shields.io/badge/Release-v2.2.1-e53935?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows11&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-12%2B-000000?style=flat-square&logo=apple&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-x86__64%20%7C%20arm64-FCC624?style=flat-square&logo=linux&logoColor=black)
@@ -67,7 +67,7 @@ stemstudio
 | **Low (MDX)** | 8 GB | Fast CPU runs |
 | **High (Studio Max RoFormer)** | 16 GB | Best quality |
 
-*NVIDIA GPU (CUDA) supported; CPU works everywhere.*
+*GPU acceleration is supported when detected; CPU works everywhere.*
 
 <details>
 <summary><b>Verify Download (SHA-256 &amp; SmartScreen)</b></summary>

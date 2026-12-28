@@ -13,7 +13,8 @@ Default CPU-friendly pipeline (`--engine mdx`, Low quality):
    Guitar = direct Inst_HQ_4 Instrumental (preserves fret squeaks/slides/body knocks
             with zero vocal ghost bleed).
 4. Optional Applio-ready DeReverb strictly on vocals (never touching guitar).
-5. Shared-gain 24-bit WAV export + automated QA verification report.
+5. Gentle zero-phase 80 Hz high-pass on final Vocals only (never guitar).
+6. Shared-gain 24-bit WAV export + automated QA verification report.
 
 Studio Max pipeline (`--engine roformer`, High quality, GPU recommended):
 - Vocals: BS-RoFormer Vocals Revive V2 + Mel-Band RoFormer Kim FT2 Bleedless
@@ -22,10 +23,16 @@ Studio Max pipeline (`--engine roformer`, High quality, GPU recommended):
   Resurrection combined with the UVR max-spec ensemble (direct bleed-free guitar;
   phase subtraction is only an emergency fallback if both direct models fail).
 - DeReverb: Mel-Band RoFormer DeReverb (anvuew) applied strictly to vocals.
+
+Inference batch size is selected automatically from available GPU VRAM
+(CPU/<8 GB -> 1, 8-16 GB -> 2, >16 GB -> 4), with `--batch-size` override and
+automatic batch_size=1 retry if a GPU runs out of memory.
 """
 
 import argparse
+import hashlib
 import json
+import logging
 import re
 import shutil
 import subprocess
@@ -65,6 +72,12 @@ ROFORMER_INSTRUMENTAL_FALLBACKS = (
 DEREVERB_VR_MODEL = "UVR-DeEcho-DeReverb.pth"
 DEREVERB_ROFORMER_MODEL = "dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt"
 
+# Gentle zero-phase high-pass applied strictly to the final Vocals stem.
+VOCAL_HIGHPASS_HZ = 80.0
+VOCAL_HIGHPASS_ORDER = 2
+
+SOUNDFILE_WRITE_WARNING = "Using soundfile for writing."
+
 
 def emit_progress(percent: int, message: str) -> None:
     """Emit structured progress line for desktop UI streaming."""
@@ -72,10 +85,118 @@ def emit_progress(percent: int, message: str) -> None:
     print(f"[PROGRESS] {pct}% {message}", flush=True)
 
 
+def _is_repeated_pattern(text: str) -> bool:
+    length = len(text)
+    for unit_len in range(1, length // 3 + 1):
+        if length % unit_len == 0 and text[:unit_len] * (length // unit_len) == text:
+            return True
+    return False
+
+
 def sanitize_stem_name(path_str: str) -> str:
     stem = Path(path_str).stem
     cleaned = re.sub(r"[^A-Za-z0-9_\-]+", "_", stem).strip("_")
-    return cleaned or "audio"
+    core = re.sub(r"[^A-Za-z0-9]+", "", cleaned).lower()
+    repetitive = len(core) >= 4 and (len(set(core)) == 1 or _is_repeated_pattern(core))
+    has_non_ascii = any(ord(ch) > 127 for ch in stem)
+    if not cleaned or has_non_ascii or repetitive:
+        digest = hashlib.sha256(stem.encode("utf-8")).hexdigest()[:8]
+        return f"stem_{digest}"
+    return cleaned
+
+
+def detect_cuda_vram_gb() -> float | None:
+    """Return CUDA device VRAM in GB, or None when a CUDA GPU is unavailable."""
+    try:
+        import torch
+
+        if not torch.cuda.is_available():
+            return None
+        props = torch.cuda.get_device_properties(0)
+        return float(props.total_memory) / (1024.0 ** 3)
+    except Exception:
+        return None
+
+
+def batch_size_for_vram(vram_gb: float | None) -> int:
+    """Choose a safe inference batch size: CPU/<8 GB -> 1, 8-16 GB -> 2, >16 GB -> 4."""
+    if vram_gb is None or vram_gb < 8.0:
+        return 1
+    if vram_gb <= 16.0:
+        return 2
+    return 4
+
+
+def resolve_batch_size(cli_batch_size: int | None = None) -> tuple[bool, int]:
+    """Return (cuda_available, batch_size), honoring an optional CLI override."""
+    vram_gb = detect_cuda_vram_gb()
+    if cli_batch_size is not None:
+        batch_size = max(1, int(cli_batch_size))
+    else:
+        batch_size = batch_size_for_vram(vram_gb)
+    return vram_gb is not None, batch_size
+
+
+def is_cuda_oom_error(exc: BaseException) -> bool:
+    """Detect GPU out-of-memory failures from torch/ONNX runtime errors."""
+    if "outofmemory" in type(exc).__name__.lower():
+        return True
+    message = str(exc).lower()
+    return "out of memory" in message or "cuda oom" in message
+
+
+def release_gpu_memory() -> None:
+    """Best-effort cache cleanup before retrying at batch_size=1."""
+    try:
+        import gc
+
+        gc.collect()
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
+
+
+class SoundfileWriteWarningFilter(logging.Filter):
+    """Hide audio-separator's harmless per-stem soundfile writing warning."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not (
+            record.levelno == logging.WARNING
+            and record.getMessage().strip() == SOUNDFILE_WRITE_WARNING
+        )
+
+
+def install_soundfile_warning_filter() -> None:
+    """Silence repeated 'Using soundfile for writing.' warnings only."""
+    for name in (
+        "audio_separator.separator.separator",
+        "audio_separator.separator.common_separator",
+    ):
+        logger = logging.getLogger(name)
+        if not any(isinstance(f, SoundfileWriteWarningFilter) for f in logger.filters):
+            logger.addFilter(SoundfileWriteWarningFilter())
+
+
+def apply_vocal_highpass(
+    audio: np.ndarray,
+    sr: int,
+    cutoff_hz: float = VOCAL_HIGHPASS_HZ,
+) -> np.ndarray:
+    """Gentle zero-phase high-pass for the final Vocals stem only (never guitar)."""
+    if audio is None or audio.size == 0 or sr <= 0 or cutoff_hz <= 0:
+        return audio
+    if cutoff_hz >= sr / 2.0 or audio.shape[0] < 2:
+        return audio
+    try:
+        from scipy.signal import butter, sosfiltfilt
+    except Exception:
+        return audio
+    sos = butter(VOCAL_HIGHPASS_ORDER, cutoff_hz, btype="highpass", fs=sr, output="sos")
+    padlen = min(audio.shape[0] - 1, 3 * (2 * len(sos) + 1))
+    return sosfiltfilt(sos, audio, axis=0, padlen=padlen)
 
 
 def extract_wav(input_path: Path, out_wav: Path, sr: int = 44100) -> None:
@@ -134,52 +255,75 @@ def run_separator_single(
     enable_denoise: bool = False,
     model_dir: Path | None = None,
     ensemble_algorithm: str | None = None,
+    batch_size: int = 1,
 ) -> list[Path]:
     from audio_separator.separator import Separator
 
+    install_soundfile_warning_filter()
     out_dir.mkdir(parents=True, exist_ok=True)
-    sep_kwargs = dict(
-        log_level=30,
-        output_dir=str(out_dir),
-        output_format="WAV",
-        normalization_threshold=1.0,
-        amplification_threshold=0.0,
-        output_single_stem=single_stem,
-        sample_rate=44100,
-        use_soundfile=True,
-        mdx_params={
-            "hop_length": 1024,
-            "segment_size": 256,
-            "overlap": mdx_overlap,
-            "batch_size": 1,
-            "enable_denoise": enable_denoise,
-        },
-        mdxc_params={
-            "segment_size": 256,
-            "override_model_segment_size": False,
-            "batch_size": 1,
-            "overlap": mdxc_overlap,
-            "pitch_shift": 0,
-        },
-        vr_params={
-            "batch_size": 1,
-            "window_size": 512,
-            "aggression": 5,
-            "enable_tta": False,
-            "enable_post_process": False,
-            "post_process_threshold": 0.2,
-            "high_end_process": False,
-        },
-    )
-    if ensemble_algorithm is not None:
-        sep_kwargs["ensemble_algorithm"] = ensemble_algorithm
+    effective_batch = max(1, int(batch_size))
+    model_dir_ready = False
     if model_dir is not None:
         model_dir.mkdir(parents=True, exist_ok=True)
-        sep_kwargs["model_file_dir"] = str(model_dir)
+        model_dir_ready = True
 
-    sep = Separator(**sep_kwargs)
-    sep.load_model(model_filename=model_name)
-    out_files = sep.separate(str(input_wav))
+    while True:
+        sep_kwargs = dict(
+            log_level=30,
+            output_dir=str(out_dir),
+            output_format="WAV",
+            normalization_threshold=1.0,
+            amplification_threshold=0.0,
+            output_single_stem=single_stem,
+            sample_rate=44100,
+            use_soundfile=True,
+            mdx_params={
+                "hop_length": 1024,
+                "segment_size": 256,
+                "overlap": mdx_overlap,
+                "batch_size": effective_batch,
+                "enable_denoise": enable_denoise,
+            },
+            mdxc_params={
+                "segment_size": 256,
+                "override_model_segment_size": False,
+                "batch_size": effective_batch,
+                "overlap": mdxc_overlap,
+                "pitch_shift": 0,
+            },
+            vr_params={
+                "batch_size": 1,
+                "window_size": 512,
+                "aggression": 5,
+                "enable_tta": False,
+                "enable_post_process": False,
+                "post_process_threshold": 0.2,
+                "high_end_process": False,
+            },
+        )
+        if ensemble_algorithm is not None:
+            sep_kwargs["ensemble_algorithm"] = ensemble_algorithm
+        if model_dir_ready and model_dir is not None:
+            sep_kwargs["model_file_dir"] = str(model_dir)
+
+        try:
+            sep = Separator(**sep_kwargs)
+            sep.load_model(model_filename=model_name)
+            out_files = sep.separate(str(input_wav))
+            break
+        except Exception as exc:
+            if effective_batch > 1 and is_cuda_oom_error(exc):
+                print(
+                    f"Warning: GPU out of memory at batch_size={effective_batch}; "
+                    "retrying with batch_size=1.",
+                    flush=True,
+                )
+                effective_batch = 1
+                sep = None
+                release_gpu_memory()
+                continue
+            raise
+
     resolved = []
     for f in out_files:
         p = Path(f)
@@ -232,6 +376,7 @@ def separate_high_vocals(
     model_dir: Path | None,
     models_used: list[str],
     warnings: list[str],
+    batch_size: int = 1,
 ) -> np.ndarray:
     """Run the Studio Max vocal ensemble with a graceful primary-model fallback."""
     primary = ROFORMER_VOCAL_PRIMARY_MODEL
@@ -246,6 +391,7 @@ def separate_high_vocals(
             enable_denoise=enable_denoise,
             model_dir=model_dir,
             ensemble_algorithm=ROFORMER_VOCAL_ENSEMBLE_ALGORITHM,
+            batch_size=batch_size,
         )
         vocals = _read_stem(pick_stem_file(files, ("vocal",)), target_len)
         models_used.extend(ROFORMER_VOCAL_MODELS)
@@ -264,6 +410,7 @@ def separate_high_vocals(
         single_stem="Vocals",
         enable_denoise=enable_denoise,
         model_dir=model_dir,
+        batch_size=batch_size,
     )
     vocals = _read_stem(pick_stem_file(files, ("vocal",)), target_len)
     models_used.append(primary)
@@ -282,6 +429,7 @@ def separate_high_instrumental(
     model_dir: Path | None,
     models_used: list[str],
     warnings: list[str],
+    batch_size: int = 1,
 ) -> np.ndarray:
     """Run the direct Studio Max instrumental ensemble (never subtract by default)."""
     emit_progress(42, "Separating instrumental (Fv7z + Resurrection ensemble)...")
@@ -295,6 +443,7 @@ def separate_high_instrumental(
             enable_denoise=enable_denoise,
             model_dir=model_dir,
             ensemble_algorithm=ROFORMER_INSTRUMENTAL_ENSEMBLE_ALGORITHM,
+            batch_size=batch_size,
         )
         guitar = _read_stem(pick_stem_file(files, ("instrumental",)), target_len)
         models_used.extend(ROFORMER_INSTRUMENTAL_MODELS)
@@ -315,6 +464,7 @@ def separate_high_instrumental(
                 single_stem=single_stem,
                 enable_denoise=enable_denoise,
                 model_dir=model_dir,
+                batch_size=batch_size,
             )
             guitar = _read_stem(
                 pick_stem_file(files, ("instrumental", "other")), target_len
@@ -331,7 +481,18 @@ def separate_high_instrumental(
     return match_length(orig_pre - raw_vocals, target_len)
 
 
+def _positive_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be a positive integer") from exc
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be >= 1")
+    return parsed
+
+
 def main() -> None:
+    install_soundfile_warning_filter()
     parser = argparse.ArgumentParser(
         description="Studio-grade 2-stem audio separator for Applio & CapCut"
     )
@@ -416,12 +577,24 @@ def main() -> None:
         default=None,
         help="Optional directory for caching downloaded separation models",
     )
+    parser.add_argument(
+        "--batch-size",
+        type=_positive_int,
+        default=None,
+        help=(
+            "Override inference batch size (default: auto by GPU VRAM: "
+            "1 for CPU/<8 GB, 2 for 8-16 GB, 4 for >16 GB)"
+        ),
+    )
     args = parser.parse_args()
 
     t0 = time.time()
     input_path = Path(args.input).resolve()
     if not input_path.exists():
         raise FileNotFoundError(f"Input file not found: {input_path}")
+
+    using_gpu, batch_size = resolve_batch_size(args.batch_size)
+    print(f"Compute: {'GPU' if using_gpu else 'CPU'} (batch_size={batch_size})", flush=True)
 
     out_dir = Path(args.output_dir).resolve()
     work_dir = Path(args.work_dir).resolve()
@@ -467,6 +640,7 @@ def main() -> None:
             single_stem=None,
             enable_denoise=enable_denoise,
             model_dir=model_dir,
+            batch_size=batch_size,
         )
         inst_guitar_path = pick_stem_file(inst_files, ("instrumental",))
         inst_vocal_path = pick_stem_file(inst_files, ("vocal",))
@@ -485,6 +659,7 @@ def main() -> None:
                 single_stem="Vocals",
                 enable_denoise=enable_denoise,
                 model_dir=model_dir,
+                batch_size=batch_size,
             )
             voc_ft_path = pick_stem_file(voc_files, ("vocal",))
             voc_ft = _read_stem(voc_ft_path, orig_pre.shape[0])
@@ -505,6 +680,7 @@ def main() -> None:
             model_dir=model_dir,
             models_used=models_used,
             warnings=warnings,
+            batch_size=batch_size,
         )
 
         emit_progress(40, "Loading instrumental ensemble (Fv7z + Resurrection)...")
@@ -519,6 +695,7 @@ def main() -> None:
             model_dir=model_dir,
             models_used=models_used,
             warnings=warnings,
+            batch_size=batch_size,
         )
 
     # Step 4: Optional Applio-ready DeReverb strictly on Vocals (never on Guitar)
@@ -540,6 +717,7 @@ def main() -> None:
                 mdxc_overlap=args.overlap,
                 enable_denoise=False,
                 model_dir=model_dir,
+                batch_size=batch_size,
             )
             dry_path = pick_stem_file(derev_files, ("no_reverb", "noreverb", "no_echo", "dry"))
             dry_vocals, _ = sf.read(str(dry_path), dtype="float64", always_2d=True)
@@ -549,6 +727,10 @@ def main() -> None:
         except Exception as exc:
             warnings.append(f"DeReverb unavailable ({exc}); exported raw vocals instead.")
             final_vocals = raw_vocals
+
+    # Step 4b: Gentle zero-phase 80 Hz high-pass on final Vocals only (never Guitar)
+    emit_progress(90, "Cleaning vocals (80 Hz high-pass)...")
+    final_vocals = apply_vocal_highpass(final_vocals, sr)
 
     # Step 5: Shared-gain safety ceiling (prevents clipping while preserving true relative balance)
     emit_progress(95, "Exporting 24-bit WAV stems...")
@@ -582,6 +764,7 @@ def main() -> None:
         "engine": args.engine,
         "mode": args.mode,
         "dereverb_applied": dereverb_applied,
+        "vocal_highpass_hz": VOCAL_HIGHPASS_HZ,
         "models_used": models_used,
         "pre_gain_db_applied": round(pre_gain_db_applied, 2),
         "shared_output_scale_db": round(float(20.0 * np.log10(shared_scale + 1e-12)), 2),
